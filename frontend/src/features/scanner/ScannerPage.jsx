@@ -39,9 +39,9 @@ export default function ScannerPage({ navigate }) {
   const [timeframe, setTimeframe] = useState("monthly");
   const [resultsView, setResultsView] = useState("tiles");
   const [minScore, setMinScore] = useState(5);
-  const [maxDistancePct, setMaxDistancePct] = useState(5);
-  const [minRiskReward, setMinRiskReward] = useState(2);
-  const [zoneFreshness, setZoneFreshness] = useState("fresh");
+  const [maxDistancePct, setMaxDistancePct] = useState(10);
+  const [minRiskReward, setMinRiskReward] = useState(1);
+  const [zoneFreshness, setZoneFreshness] = useState("all");
   const [search, setSearch] = useState("");
   const [sort, setSort] = useState("score-distance");
   const stocks = market.stocks;

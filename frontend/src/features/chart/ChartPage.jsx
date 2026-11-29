@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import axios from "axios";
 import WorkspaceLayout, { Breadcrumb } from "../../components/WorkspaceLayout.jsx";
 import LoadingIndicator from "../../components/LoadingIndicator.jsx";
@@ -45,22 +45,6 @@ function zonesAtMinimumScore(zonesByTimeframe, minimumScore) {
   );
 }
 
-function timeValueKey(time) {
-  if (time && typeof time === "object") {
-    return `${time.year}-${time.month}-${time.day}`;
-  }
-  return String(time);
-}
-
-function sameVisibleTimeRange(first, second) {
-  return Boolean(
-    first
-    && second
-    && timeValueKey(first.from) === timeValueKey(second.from)
-    && timeValueKey(first.to) === timeValueKey(second.to),
-  );
-}
-
 export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
   const chartSymbol = decodeSymbol(symbol);
   const watchlist = useWatchlist();
@@ -77,7 +61,6 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
   const [sectorChartFullscreen, setSectorChartFullscreen] = useState(false);
   const [minimumZoneScore, setMinimumZoneScore] = useState(6);
   const [chartLayout, setChartLayout] = useState("stacked");
-  const [visibleTimeRangeState, setVisibleTimeRangeState] = useState({ key: "", range: null });
   const [alertStocks, setAlertStocks] = useState([]);
   const quoteStatus = useRef({ marketStatus: null, date: null });
   const lastChartFetch = useRef(0);
@@ -96,10 +79,6 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
   );
   const hasCompanyName = Boolean(chartStock?.name && chartStock.name.toLowerCase() !== chartSymbol.toLowerCase());
   const displayName = hasCompanyName ? chartStock.name : chartSymbol.toUpperCase();
-  const chartViewKey = `${chartSymbol}:${timeframe}`;
-  const visibleTimeRange = visibleTimeRangeState.key === chartViewKey
-    ? visibleTimeRangeState.range
-    : null;
   const stockZones = useMemo(
     () => zonesAtMinimumScore(chart?.zones_by_timeframe, minimumZoneScore),
     [chart?.zones_by_timeframe, minimumZoneScore],
@@ -108,13 +87,6 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
     () => zonesAtMinimumScore(sectorChart?.zones_by_timeframe, minimumZoneScore),
     [sectorChart?.zones_by_timeframe, minimumZoneScore],
   );
-  const handleVisibleTimeRangeChange = useCallback((range) => {
-    setVisibleTimeRangeState((current) => (
-      current.key === chartViewKey && sameVisibleTimeRange(current.range, range)
-        ? current
-        : { key: chartViewKey, range }
-    ));
-  }, [chartViewKey]);
 
   useEffect(() => {
     if (!chartSymbol) return undefined;
@@ -353,8 +325,6 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
               fullScreen={chartFullscreen}
               onToggleFullScreen={() => setChartFullscreen((expanded) => !expanded)}
               onTimeframeChange={(nextTimeframe) => navigate(`/charts/${encodeURIComponent(chartSymbol)}/${nextTimeframe}`)}
-              visibleTimeRange={visibleTimeRange}
-              onVisibleTimeRangeChange={handleVisibleTimeRangeChange}
             />
           </section>
 
@@ -382,8 +352,6 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
                 fullScreen={sectorChartFullscreen}
                 onToggleFullScreen={() => setSectorChartFullscreen((expanded) => !expanded)}
                 onTimeframeChange={(nextTimeframe) => navigate(`/charts/${encodeURIComponent(chartSymbol)}/${nextTimeframe}`)}
-                visibleTimeRange={visibleTimeRange}
-                onVisibleTimeRangeChange={handleVisibleTimeRangeChange}
               />
             )}
           </section>

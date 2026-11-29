@@ -257,22 +257,6 @@ function addPane(chart) {
   return chart.panes().length - 1;
 }
 
-function timeValueKey(time) {
-  if (time && typeof time === "object") {
-    return `${time.year}-${time.month}-${time.day}`;
-  }
-  return String(time);
-}
-
-function sameVisibleTimeRange(first, second) {
-  return Boolean(
-    first
-    && second
-    && timeValueKey(first.from) === timeValueKey(second.from)
-    && timeValueKey(first.to) === timeValueKey(second.to),
-  );
-}
-
 export default function PriceChart({
   candles,
   zonesByTimeframe,
@@ -283,8 +267,6 @@ export default function PriceChart({
   fullscreenInModal = false,
   onToggleFullScreen,
   onTimeframeChange,
-  visibleTimeRange,
-  onVisibleTimeRangeChange,
 }) {
   const chartRootRef = useRef(null);
   const containerRef = useRef(null);
@@ -296,7 +278,6 @@ export default function PriceChart({
   const drawingToolRef = useRef("pan");
   const pendingPointRef = useRef(null);
   const lastVisibleRangeRef = useRef(null);
-  const visibleTimeRangeChangeRef = useRef(onVisibleTimeRangeChange);
   const lastCandleCountRef = useRef(0);
   const lastChartContextRef = useRef(null);
   const [chartRevision, setChartRevision] = useState(0);
@@ -313,10 +294,6 @@ export default function PriceChart({
   const [visibleTimeframes, setVisibleTimeframes] = useState(savedLayout.visibleTimeframes);
   const [drawings, setDrawings] = useState(savedLayout.drawings);
   const [drawingMessage, setDrawingMessage] = useState("");
-
-  useEffect(() => {
-    visibleTimeRangeChangeRef.current = onVisibleTimeRangeChange;
-  }, [onVisibleTimeRangeChange]);
 
   useEffect(() => {
     const closeOtherMenus = (event) => {
@@ -625,10 +602,6 @@ export default function PriceChart({
     chart.subscribeClick(handleChartClick);
 
     chartRef.current = chart;
-    const handleVisibleTimeRangeChange = (range) => {
-      if (range) visibleTimeRangeChangeRef.current?.(range);
-    };
-    chart.timeScale().subscribeVisibleTimeRangeChange(handleVisibleTimeRangeChange);
     const previousRange = lastVisibleRangeRef.current;
     const chartContext = `${symbol || "stock"}:${selectedTimeframe}`;
     const addedCandles = candles.length - lastCandleCountRef.current;
@@ -660,7 +633,6 @@ export default function PriceChart({
       resizeObserver.disconnect();
       chart.unsubscribeCrosshairMove(handleCrosshairMove);
       chart.unsubscribeClick(handleChartClick);
-      chart.timeScale().unsubscribeVisibleTimeRangeChange(handleVisibleTimeRangeChange);
       lastVisibleRangeRef.current = chart.timeScale().getVisibleLogicalRange();
       renderedDrawingsRef.current = [];
       chart.remove();
@@ -670,15 +642,6 @@ export default function PriceChart({
       zoneLinesRef.current = [];
     };
   }, [candles, zonesByTimeframe, selectedTimeframe, chartType, indicators]);
-
-  useEffect(() => {
-    const timeScale = chartRef.current?.timeScale();
-    if (!timeScale || !visibleTimeRange) return;
-    const currentRange = timeScale.getVisibleRange();
-    if (!sameVisibleTimeRange(currentRange, visibleTimeRange)) {
-      timeScale.setVisibleRange(visibleTimeRange);
-    }
-  }, [visibleTimeRange, chartRevision]);
 
   useEffect(() => {
     zoneLinesRef.current.forEach(({ timeframe, zone, line }) => {
