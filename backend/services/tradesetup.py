@@ -11,12 +11,12 @@ from backend.services.zone_scanner import detect_zones
 
 
 SETUPS = {
-    "HIT": {"full_name": "Hourly Income Trade", "location": "1-hour", "trend": "15-minute", "execution": "5-minute", "holding": "Minutes to 1 day"},
-    "DIT": {"full_name": "Daily Income Trade", "location": "Daily", "trend": "1-hour", "execution": "15-minute", "holding": "1 to 3 days"},
-    "WIT": {"full_name": "Weekly Income Trade", "location": "Weekly", "trend": "Daily", "execution": "1-hour", "holding": "1 to 7 days"},
-    "MIT": {"full_name": "Monthly Income Trade", "location": "Monthly", "trend": "Weekly", "execution": "Daily", "holding": "1 to 6 weeks"},
-    "QIT": {"full_name": "Quarterly Income Trade", "location": "Quarterly", "trend": "Monthly", "execution": "Weekly", "holding": "2 to 6 months"},
-    "YIT": {"full_name": "Yearly Income Trade", "location": "Yearly", "trend": "Quarterly", "execution": "Monthly", "holding": "1 to 3+ years"},
+    "HIT": {"full_name": "Hourly Intraday Trade", "location": "4H", "trend": "1H", "execution": "15m", "holding": "Minutes to 1 day", "max_stop_pct": 1.5, "risk_per_trade": "0.25–0.5%"},
+    "DIT": {"full_name": "Daily Intraday Trade", "location": "Daily", "trend": "4H", "execution": "1H", "holding": "1–3 days", "max_stop_pct": 2.5, "risk_per_trade": "0.5%"},
+    "WIT": {"full_name": "Weekly Intraday Trade", "location": "Weekly", "trend": "Daily", "execution": "1H", "holding": "1–7 days", "max_stop_pct": 4, "risk_per_trade": "0.5–1%"},
+    "MIT": {"full_name": "Monthly Intraday Trade", "location": "Monthly", "trend": "Weekly", "execution": "Daily", "holding": "1–6 weeks", "max_stop_pct": 10, "risk_per_trade": "1%"},
+    "QIT": {"full_name": "Quarterly Intraday Trade", "location": "Quarterly", "trend": "Monthly", "execution": "Weekly", "holding": "2–6 months", "max_stop_pct": 15, "risk_per_trade": "1%"},
+    "YIT": {"full_name": "Yearly Intraday Trade", "location": "Yearly", "trend": "Quarterly", "execution": "Monthly", "holding": "1–3+ years", "max_stop_pct": 25, "risk_per_trade": "0.5–1%"},
 }
 
 
@@ -63,19 +63,20 @@ def download_candles(ticker: str, period: str, interval: str) -> pd.DataFrame:
     return result
 
 
-def resample_ohlc(candles: pd.DataFrame, rule: str) -> pd.DataFrame:
+def resample_ohlc(candles: pd.DataFrame, rule: str, offset: str | None = None) -> pd.DataFrame:
     if candles.empty:
         return pd.DataFrame()
-    return candles.resample(rule).agg({
+    resampler = candles.resample(rule, offset=offset) if offset else candles.resample(rule)
+    return resampler.agg({
         "Open": "first", "High": "max", "Low": "min", "Close": "last", "Volume": "sum",
     }).dropna()
 
 
-def candles_to_dict(frame: pd.DataFrame) -> list[dict]:
+def candles_to_dict(frame: pd.DataFrame, intraday: bool = False) -> list[dict]:
     rows = []
     for index, row in frame.iterrows():
         rows.append({
-            "date": str(index.date()),
+            "date": int(index.replace(tzinfo=timezone.utc).timestamp()) if intraday else str(index.date()),
             "open": float(row["Open"]),
             "high": float(row["High"]),
             "low": float(row["Low"]),
@@ -102,24 +103,25 @@ def ema_support(trend: pd.DataFrame) -> bool:
 
 
 def execution_trigger(execution: pd.DataFrame) -> bool:
-    if len(execution) < 2:
+    if execution.empty:
         return False
     close = execution["Close"]
     fast = ema(close, 9)
-    return bool(close.iloc[-1] > fast.iloc[-1] and close.iloc[-2] <= fast.iloc[-2])
+    return bool(close.iloc[-1] > fast.iloc[-1])
 
 
 def load_setup_candles(symbol: str, mode: str) -> dict[str, pd.DataFrame]:
     ticker = symbol if symbol.upper().endswith(".NS") else f"{symbol.upper()}.NS"
     if mode == "HIT":
-        raw = download_candles(ticker, "60d", "5m")
-        return {"location": resample_ohlc(raw, "1h"), "trend": resample_ohlc(raw, "15min"), "execution": raw}
+        hourly = download_candles(ticker, "60d", "60m")
+        execution = download_candles(ticker, "60d", "15m")
+        return {"location": resample_ohlc(hourly, "4h", offset="3h45min"), "trend": hourly, "execution": execution}
     if mode == "DIT":
         location = download_candles(ticker, "2y", "1d")
-        execution = download_candles(ticker, "60d", "15m")
-        return {"location": location, "trend": resample_ohlc(execution, "1h"), "execution": execution}
+        hourly = download_candles(ticker, "730d", "60m")
+        return {"location": location, "trend": resample_ohlc(hourly, "4h", offset="3h45min"), "execution": hourly}
     if mode == "WIT":
-        execution = download_candles(ticker, "2y", "1h")
+        execution = download_candles(ticker, "730d", "60m")
         daily = download_candles(ticker, "10y", "1d")
         return {"location": resample_ohlc(daily, "1W-FRI"), "trend": daily, "execution": execution}
     if mode == "MIT":
@@ -143,14 +145,18 @@ def analyze_symbol(symbol: str, mode: str, now: datetime | None = None) -> dict 
         return None
 
     detector_timeframe = {
-        "HIT": "daily",
+        "HIT": "4h",
         "DIT": "daily",
         "WIT": "weekly",
         "MIT": "monthly",
         "QIT": "quarterly",
-        "YIT": "monthly",
+        "YIT": "yearly",
     }[mode]
-    zones = detect_zones(candles_to_dict(location), detector_timeframe, now=now or datetime.now(timezone.utc))
+    zones = detect_zones(
+        candles_to_dict(location, intraday=detector_timeframe == "4h"),
+        detector_timeframe,
+        now=now or datetime.now(timezone.utc),
+    )
     demand_zones = [zone for zone in zones if zone["type"] == "demand"]
     if not demand_zones:
         return None
@@ -163,7 +169,8 @@ def analyze_symbol(symbol: str, mode: str, now: datetime | None = None) -> dict 
         if low <= price <= high or low <= latest_low <= high:
             in_zone = zone
             break
-    if in_zone is None or not trend_is_up(trend):
+    trend_aligned = ema_support(trend)
+    if in_zone is None or not trend_aligned:
         return None
 
     distal = float(in_zone["distal"])
@@ -171,22 +178,43 @@ def analyze_symbol(symbol: str, mode: str, now: datetime | None = None) -> dict 
     atr_value = float(atr_values.iloc[-1]) if len(atr_values) and pd.notna(atr_values.iloc[-1]) else 0
     risk = price - (distal - (0.25 * atr_value))
     target = price + (2 * risk) if risk > 0 else None
+    risk_pct = risk / price * 100 if risk > 0 else None
+    stop_within_limit = risk_pct is not None and risk_pct <= SETUPS[mode]["max_stop_pct"]
+    supply_zones = [zone for zone in zones if zone["type"] == "supply"]
+    next_supply_lows = [
+        min(float(zone["proximal"]), float(zone["distal"]))
+        for zone in supply_zones
+        if min(float(zone["proximal"]), float(zone["distal"])) > price
+    ]
+    supply_low = min(next_supply_lows) if next_supply_lows else None
+    supply_clear = target is not None and (supply_low is None or supply_low >= target)
     triggered = execution_trigger(execution)
     return {
         "symbol": symbol.upper(),
         "mode": mode,
         "setup": SETUPS[mode]["full_name"],
-        "status": "SIGNAL" if triggered else "WATCH",
+        "status": "SIGNAL" if triggered and stop_within_limit and supply_clear else "WATCH",
         "location": round(float(min(in_zone["proximal"], in_zone["distal"])), 2),
         "zone_low": round(distal, 2),
         "zone_high": round(float(max(in_zone["proximal"], in_zone["distal"])), 2),
         "close": round(price, 2),
         "stop": round(distal - (0.25 * atr_value), 2) if risk > 0 else None,
         "target": round(target, 2) if target is not None else None,
-        "risk_pct": round(risk / price * 100, 2) if risk > 0 else None,
-        "ema_support": ema_support(trend),
-        "trend": "Uptrend",
-        "trigger": "EMA 9 reclaim" if triggered else "Waiting for execution trigger",
+        "risk_pct": round(risk_pct, 2) if risk_pct is not None else None,
+        "max_stop_pct": SETUPS[mode]["max_stop_pct"],
+        "stop_within_limit": stop_within_limit,
+        "supply_low": round(supply_low, 2) if supply_low is not None else None,
+        "supply_high": next(
+            (round(max(float(zone["proximal"]), float(zone["distal"])), 2)
+             for zone in supply_zones
+             if min(float(zone["proximal"]), float(zone["distal"])) == supply_low),
+            None,
+        ),
+        "supply_clear": supply_clear,
+        "ema_support": trend_aligned,
+        "trend": "EMA 20 > EMA 50",
+        "triggered": triggered,
+        "trigger": "Close above EMA 9" if triggered else "Waiting for close above EMA 9",
         "bar": str(execution.index[-1]),
     }
 

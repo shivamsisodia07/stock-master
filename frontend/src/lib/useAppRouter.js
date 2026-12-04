@@ -12,7 +12,10 @@ export function appRoutePath(path) {
 
 function routePathFromUrl(pathname) {
   if (pathname === APP_BASE_PATH || pathname === `${APP_BASE_PATH}/`) return "/";
-  return pathname.startsWith(`${APP_BASE_PATH}/`) ? pathname.slice(APP_BASE_PATH.length) : pathname;
+  const routePath = pathname.startsWith(`${APP_BASE_PATH}/`)
+    ? pathname.slice(APP_BASE_PATH.length)
+    : pathname;
+  return routePath === "/sample-trades" ? "/trade-tracker" : routePath;
 }
 
 export default function useAppRouter() {
@@ -34,10 +37,21 @@ export default function useAppRouter() {
   }, []);
 
   const navigate = useCallback((path, replace = false) => {
-    const routePath = routePathFromUrl(path);
+    const destination = new URL(path, window.location.origin);
+    const routePath = routePathFromUrl(destination.pathname);
     const canonicalPath = appRoutePath(routePath);
-    if (canonicalPath !== window.location.pathname) {
-      window.history[replace ? "replaceState" : "pushState"]({}, "", canonicalPath);
+    const search = destination.search || window.location.search;
+    const hash = destination.hash || window.location.hash;
+    if (
+      canonicalPath !== window.location.pathname ||
+      search !== window.location.search ||
+      hash !== window.location.hash
+    ) {
+      window.history[replace ? "replaceState" : "pushState"](
+        {},
+        "",
+        `${canonicalPath}${search}${hash}`,
+      );
     }
     setPathname(routePath);
   }, []);

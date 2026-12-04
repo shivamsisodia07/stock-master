@@ -3,6 +3,7 @@ import logging
 import os
 import urllib.parse
 import urllib.request
+from contextlib import asynccontextmanager
 from urllib.error import HTTPError
 import json
 from pathlib import Path
@@ -24,21 +25,43 @@ from backend.services.market_data import (
     get_stock_news_and_events,
     search_stock_universe,
 )
-from backend.services.trade_journal import create_trade, delete_trade, list_trades, update_trade
 from backend.services.tradesetup import SETUPS, analyze_symbol, scan_nifty100
 from backend.services.trade_scan_store import get_latest_trade_scan
+from backend.jobs.nightly_trade_scan import nightly_trade_scan_loop
 from backend.services.firebase_auth import require_firebase_user
 from backend.services.mongo_user_data import (
     MongoDBNotConfigured,
     get_user_workspace,
     save_user_workspace,
 )
+from backend.services.mongo_trade_journal import (
+    create_user_journal_trade,
+    delete_user_journal_trade,
+    list_user_journal_trades,
+    update_user_journal_trade,
+)
 
-app = FastAPI(title="swingTrader Market Data API", version="2.0.0")
 load_dotenv(Path(__file__).resolve().parent / ".env")
 logger = logging.getLogger(__name__)
 FRONTEND_DIRECTORY = Path(__file__).resolve().parent / "static"
 TRADE_SETUP_DOCUMENT = Path(__file__).resolve().parent / "docs" / "trade_setup.md"
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(nightly_trade_scan_loop(), name="nightly-trade-scan")
+    app.state.nightly_trade_scan_task = task
+    try:
+        yield
+    finally:
+        task.cancel()
+        try:
+            await task
+        except asyncio.CancelledError:
+            pass
+
+
+app = FastAPI(title="swingTrader Market Data API", version="2.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -90,6 +113,7 @@ class UserWorkspaceRequest(BaseModel):
     alert_rules: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     alert_history: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     alert_delivery: list[dict[str, Any]] = Field(default_factory=list, max_length=20)
+    trade_tracker: list[dict[str, Any]] = Field(default_factory=list, max_length=1000)
     updated_at: int = Field(gt=0)
 
 
@@ -180,33 +204,75 @@ async def deliver_alert(request: AlertDeliveryRequest) -> dict:
 
 
 @app.get("/api/trades")
-async def journal_trades() -> dict:
-    return {"trades": await asyncio.to_thread(list_trades)}
+async def journal_trades(user_id: str = Depends(require_firebase_user)) -> dict:
+    try:
+        trades = await asyncio.to_thread(list_user_journal_trades, user_id)
+        return {"trades": trades}
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to read the user's MongoDB trade journal.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
 
 
 @app.post("/api/trades")
-async def add_journal_trade(request: TradeJournalInput) -> dict:
+async def add_journal_trade(
+    request: TradeJournalInput,
+    user_id: str = Depends(require_firebase_user),
+) -> dict:
     try:
-        trade = await asyncio.to_thread(create_trade, request.model_dump(mode="json"))
+        trade = await asyncio.to_thread(
+            create_user_journal_trade,
+            user_id,
+            request.model_dump(mode="json"),
+        )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to save the user's MongoDB journal trade.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
     return {"trade": trade}
 
 
 @app.put("/api/trades/{trade_id}")
-async def edit_journal_trade(trade_id: str, request: TradeJournalInput) -> dict:
+async def edit_journal_trade(
+    trade_id: str,
+    request: TradeJournalInput,
+    user_id: str = Depends(require_firebase_user),
+) -> dict:
     try:
-        trade = await asyncio.to_thread(update_trade, trade_id, request.model_dump(mode="json"))
+        trade = await asyncio.to_thread(
+            update_user_journal_trade,
+            user_id,
+            trade_id,
+            request.model_dump(mode="json"),
+        )
     except ValueError as error:
         raise HTTPException(status_code=400, detail=str(error)) from error
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to update the user's MongoDB journal trade.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
     if trade is None:
         raise HTTPException(status_code=404, detail="Trade not found.")
     return {"trade": trade}
 
 
 @app.delete("/api/trades/{trade_id}")
-async def remove_journal_trade(trade_id: str) -> dict:
-    deleted = await asyncio.to_thread(delete_trade, trade_id)
+async def remove_journal_trade(
+    trade_id: str,
+    user_id: str = Depends(require_firebase_user),
+) -> dict:
+    try:
+        deleted = await asyncio.to_thread(delete_user_journal_trade, user_id, trade_id)
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to delete the user's MongoDB journal trade.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
     if not deleted:
         raise HTTPException(status_code=404, detail="Trade not found.")
     return {"deleted": True}
@@ -234,9 +300,16 @@ async def income_trade_modes() -> dict:
 
 @app.get("/api/income-trades/latest")
 async def latest_income_trade_scan() -> dict:
-    return await asyncio.to_thread(get_latest_trade_scan)
+    try:
+        return await asyncio.to_thread(get_latest_trade_scan)
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to read the saved trade setup snapshot.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
 
 
+@app.get("/api/scan")
 @app.get("/api/income-trades/scan")
 async def income_trade_scan(mode: str = Query(default="MIT"), symbol: str | None = None) -> dict:
     normalized_mode = mode.upper()

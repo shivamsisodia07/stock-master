@@ -13,7 +13,7 @@ _client: MongoClient | None = None
 _client_lock = threading.Lock()
 
 
-def _workspace_collection():
+def _mongo_database():
     global _client
     connection_string = os.getenv("MONGODB_URI", "").strip()
     if not connection_string:
@@ -25,7 +25,30 @@ def _workspace_collection():
     with _client_lock:
         if _client is None:
             _client = MongoClient(connection_string, serverSelectionTimeoutMS=5000)
-    return _client[database_name]["user_workspace"]
+    return _client[database_name]
+
+
+def _workspace_collection():
+    return _mongo_database()["user_workspace"]
+
+
+def _migrate_legacy_trade_tracker_data(collection, user_id: str) -> None:
+    collection.update_one(
+        {
+            "_id": user_id,
+            "data.sample_trades": {"$exists": True},
+            "data.trade_tracker": {"$exists": False},
+        },
+        {"$rename": {"data.sample_trades": "data.trade_tracker"}},
+    )
+    collection.update_one(
+        {
+            "_id": user_id,
+            "data.sample_trades": {"$exists": True},
+            "data.trade_tracker": {"$exists": True},
+        },
+        {"$unset": {"data.sample_trades": ""}},
+    )
 
 
 def _empty_data() -> dict:
@@ -34,6 +57,7 @@ def _empty_data() -> dict:
         "alert_rules": [],
         "alert_history": [],
         "alert_delivery": [],
+        "trade_tracker": [],
     }
 
 
@@ -47,12 +71,15 @@ def _result(document: dict | None) -> dict:
 
 
 def get_user_workspace(user_id: str) -> dict:
-    document = _workspace_collection().find_one({"_id": user_id})
+    collection = _workspace_collection()
+    _migrate_legacy_trade_tracker_data(collection, user_id)
+    document = collection.find_one({"_id": user_id})
     return _result(document)
 
 
 def save_user_workspace(user_id: str, data: dict, updated_at: int) -> dict:
     collection = _workspace_collection()
+    _migrate_legacy_trade_tracker_data(collection, user_id)
     query = {
         "_id": user_id,
         "$or": [

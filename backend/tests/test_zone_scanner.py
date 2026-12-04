@@ -2,7 +2,7 @@ import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
-from backend.services.zone_scanner import _strength_score, detect_zones, nearest_zone
+from backend.services.zone_scanner import _is_forming_candle, _strength_score, detect_zones, nearest_zone
 
 
 def candle(day, open_, high, low, close):
@@ -58,6 +58,20 @@ class ZoneScannerTests(unittest.TestCase):
         })
         self.assertGreaterEqual(demand["score"], 0)
         self.assertLessEqual(demand["score"], 7)
+
+    def test_four_hour_and_yearly_location_bars_are_supported(self):
+        four_hour_start = datetime(2024, 2, 1, 3, 45, tzinfo=timezone.utc)
+        four_hour_candle = {"date": int(four_hour_start.timestamp())}
+        self.assertTrue(_is_forming_candle(
+            four_hour_candle,
+            "4h",
+            datetime(2024, 2, 1, 6, 0, tzinfo=timezone.utc),
+        ))
+        self.assertTrue(_is_forming_candle(
+            {"date": "2024-12-31"},
+            "yearly",
+            datetime(2024, 6, 1, tzinfo=timezone.utc),
+        ))
 
     def test_discards_zones_scoring_below_five(self):
         low_score_pattern = demand_setup(base_count=4, tested_once=True)
@@ -165,9 +179,9 @@ class ZoneScannerTests(unittest.TestCase):
         zones = detect_zones(candles, "daily", market_open)
         self.assertFalse(zones)
 
-    def test_detects_60m_and_75m_zones_only_after_the_candle_closes(self):
+    def test_detects_intraday_zones_only_after_the_candle_closes(self):
         start = datetime(2026, 1, 5, 3, 45, tzinfo=timezone.utc)
-        for timeframe, minutes in (("60m", 60), ("75m", 75)):
+        for timeframe, minutes in (("15m", 15), ("60m", 60), ("75m", 75)):
             with self.subTest(timeframe=timeframe):
                 candles = dbr_candles()[:3]
                 for index, item in enumerate(candles):

@@ -289,6 +289,17 @@ export default function WorkspaceLayout({
                     <small>{user?.email || "Sign in to sync across devices"}</small>
                   </div>
                 </div>
+                {/* {user && (
+                  <div
+                    className={`header-profile-sync ${mongoSyncError ? "has-error" : ""}`}
+                    role={mongoSyncError ? "alert" : "status"}
+                  >
+                    <i className={!mongoSyncError && mongoSyncStatus === "Synced to MongoDB" ? "connected" : ""} />
+                    <span>
+                      MongoDB: {mongoSyncError || mongoSyncStatus}
+                    </span>
+                  </div>
+                )} */}
                 <button className="header-profile-menu-action" type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
                   <span>Appearance</span><strong>{theme === "dark" ? "Dark" : "Light"} theme</strong>
                 </button>
@@ -311,8 +322,11 @@ export default function WorkspaceLayout({
           <a href={appRoutePath("/journal")} title="Trade journal" className={`nav-item ${view === "journal" ? "active" : ""}`} aria-current={view === "journal" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/journal")}>
             <span className="nav-icon">▤</span> Trade journal
           </a>
-          <a href={appRoutePath("/sample-trades")} title="Trade Tracker" className={`nav-item ${view === "sample-trades" ? "active" : ""}`} aria-current={view === "sample-trades" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/sample-trades")}>
+          <a href={appRoutePath("/trade-tracker")} title="Trade Tracker" className={`nav-item ${view === "trade-tracker" ? "active" : ""}`} aria-current={view === "trade-tracker" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/trade-tracker")}>
             <span className="nav-icon">↗</span> Trade Tracker
+          </a>
+          <a href={appRoutePath("/multi-timeframe-setups")} title="Multi-Timeframe Trade Setups" className={`nav-item ${view === "trade-setups" ? "active" : ""}`} aria-current={view === "trade-setups" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/multi-timeframe-setups")}>
+            <span className="nav-icon">▦</span> Trade Setups
           </a>
           <a href={appRoutePath("/watchlist")} title="Watchlist" className={`nav-item ${view === "watchlist" ? "active" : ""}`} aria-current={view === "watchlist" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/watchlist")}>
             <span className="nav-icon">☆</span> Watchlist <span className="nav-count">{watchlistCount}</span>

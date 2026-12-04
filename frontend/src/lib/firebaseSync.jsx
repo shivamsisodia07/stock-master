@@ -1,7 +1,7 @@
 import React, { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { getApps, initializeApp } from "firebase/app";
 import { getAuth, GoogleAuthProvider, onAuthStateChanged, signInWithPopup, signOut } from "firebase/auth";
-import { collection, doc, getDocs, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
+import { collection, deleteDoc, doc, getDocs, getFirestore, onSnapshot, setDoc } from "firebase/firestore";
 import { firebaseConfig } from "../utlis/firebase_config.js";
 import { API_BASE_URL } from "../utlis/baseUrl.js";
 import { API_ROUTES } from "../utlis/api_routes.js";
@@ -13,13 +13,39 @@ const app = firebaseConfigured
 const auth = app ? getAuth(app) : null;
 const database = app ? getFirestore(app) : null;
 const SYNC_METADATA_PREFIX = "swingTrader-sync-version:";
-const SYNCABLE_KEY = /^(pivot-(watchlist|zone-alerts|alert-history|alert-delivery|chart-notes|sample-trades)|swingTrader-theme|swingTrader-chart-layout-.+)$/;
+const MONGO_OWNER_KEY = "swingTrader-mongodb-owner";
+const SYNCABLE_KEY = /^(pivot-(watchlist|zone-alerts|alert-history|alert-delivery|chart-notes|trade-tracker)|swingTrader-theme|swingTrader-chart-layout-.+)$/;
+const LEGACY_SYNC_KEYS = { "pivot-sample-trades": "pivot-trade-tracker" };
 const MONGO_DATA_KEYS = {
   "pivot-watchlist": "watchlist",
   "pivot-zone-alerts": "alert_rules",
   "pivot-alert-history": "alert_history",
   "pivot-alert-delivery": "alert_delivery",
+  "pivot-trade-tracker": "trade_tracker",
 };
+
+function migrateLegacyLocalStorage() {
+  Object.entries(LEGACY_SYNC_KEYS).forEach(([legacyKey, currentKey]) => {
+    const legacyValue = window.localStorage.getItem(legacyKey);
+    if (legacyValue == null) return;
+
+    const legacyVersionKey = `${SYNC_METADATA_PREFIX}${legacyKey}`;
+    const currentVersionKey = `${SYNC_METADATA_PREFIX}${currentKey}`;
+    const legacyVersion = Number(window.localStorage.getItem(legacyVersionKey) || 0);
+    const currentVersion = Number(window.localStorage.getItem(currentVersionKey) || 0);
+    if (
+      window.localStorage.getItem(currentKey) == null
+      || legacyVersion > currentVersion
+    ) {
+      window.localStorage.setItem(currentKey, legacyValue);
+      if (legacyVersion) window.localStorage.setItem(currentVersionKey, String(legacyVersion));
+    }
+    window.localStorage.removeItem(legacyKey);
+    window.localStorage.removeItem(legacyVersionKey);
+  });
+}
+
+if (typeof window !== "undefined") migrateLegacyLocalStorage();
 
 const SyncContext = createContext(null);
 
@@ -43,8 +69,28 @@ function readMongoData() {
   }));
 }
 
+function prepareMongoDataForUser(userId) {
+  const previousOwner = window.localStorage.getItem(MONGO_OWNER_KEY);
+  if (previousOwner && previousOwner !== userId) {
+    Object.keys(MONGO_DATA_KEYS).forEach((key) => {
+      window.localStorage.setItem(key, "[]");
+      window.dispatchEvent(
+        new CustomEvent("swingTrader:cloud-data-updated", { detail: { key } }),
+      );
+    });
+  }
+  window.localStorage.setItem(MONGO_OWNER_KEY, userId);
+}
+
+function normalizeMongoData(data) {
+  return Object.fromEntries(Object.entries(MONGO_DATA_KEYS).map(([key, field]) => [
+    field,
+    Array.isArray(data?.[field]) ? data[field] : [],
+  ]));
+}
+
 function mongoDataSnapshot(data) {
-  return JSON.stringify(data);
+  return JSON.stringify(normalizeMongoData(data));
 }
 
 async function requestMongoWorkspace(user, method, body) {
@@ -66,6 +112,13 @@ async function requestMongoWorkspace(user, method, body) {
 
 export function notifySyncableDataChanged(key) {
   window.dispatchEvent(new CustomEvent("swingTrader:local-data-changed", { detail: { key } }));
+}
+
+export async function firebaseAuthHeaders() {
+  if (!auth?.currentUser) {
+    throw new Error("A signed-in Firebase user is required for this request.");
+  }
+  return { Authorization: `Bearer ${await auth.currentUser.getIdToken()}` };
 }
 
 export function AuthProvider({ children }) {
@@ -132,8 +185,28 @@ export function AuthProvider({ children }) {
         const remoteByKey = new Map(
           remoteSnapshot.docs.map((snapshot) => [snapshot.data().key, snapshot.data()]),
         );
-        const keys = new Set([...syncableKeys(), ...remoteByKey.keys()]);
+        const legacyKeys = new Set(Object.keys(LEGACY_SYNC_KEYS));
+        for (const [legacyKey, currentKey] of Object.entries(LEGACY_SYNC_KEYS)) {
+          const legacyRemote = remoteByKey.get(legacyKey);
+          const currentRemote = remoteByKey.get(currentKey);
+          if (!legacyRemote || typeof legacyRemote.value !== "string") continue;
+          if (
+            !currentRemote
+            && (
+              window.localStorage.getItem(currentKey) == null
+              || Number(legacyRemote.updatedAt || 0)
+                > Number(window.localStorage.getItem(`${SYNC_METADATA_PREFIX}${currentKey}`) || 0)
+            )
+          ) {
+            applyRemoteValue(currentKey, legacyRemote.value, Number(legacyRemote.updatedAt || 0));
+          }
+        }
+        const keys = new Set([
+          ...syncableKeys(),
+          ...[...remoteByKey.keys()].filter((key) => !legacyKeys.has(key)),
+        ]);
         const uploads = [];
+        const uploadedKeys = new Set();
 
         for (const key of keys) {
           const localValue = window.localStorage.getItem(key);
@@ -145,10 +218,20 @@ export function AuthProvider({ children }) {
             if (typeof remote.value === "string") applyRemoteValue(key, remote.value, remoteVersion);
           } else if (localValue != null) {
             uploads.push(writeKey(key));
+            uploadedKeys.add(key);
           }
         }
 
         await Promise.all(uploads);
+        if (!active) return;
+        const legacyKeysToDelete = [...legacyKeys].filter((legacyKey) => {
+          const legacyRemote = remoteByKey.get(legacyKey);
+          const currentKey = LEGACY_SYNC_KEYS[legacyKey];
+          const currentRemote = remoteByKey.get(currentKey);
+          return typeof legacyRemote?.value === "string"
+            && (typeof currentRemote?.value === "string" || uploadedKeys.has(currentKey));
+        });
+        await Promise.all(legacyKeysToDelete.map((key) => deleteDoc(keyDocument(collectionReference, key))));
         if (!active) return;
         ready = true;
         setFirebaseSyncReadyUid(user.uid);
@@ -221,7 +304,9 @@ export function AuthProvider({ children }) {
   }, [user]);
 
   useEffect(() => {
-    if (!user || !database || firebaseSyncReadyUid !== user.uid) return undefined;
+    if (!user) return undefined;
+    prepareMongoDataForUser(user.uid);
+    const initialLocalSnapshot = mongoDataSnapshot(readMongoData());
     let active = true;
     let ready = false;
     let connecting = false;
@@ -262,15 +347,23 @@ export function AuthProvider({ children }) {
         const remoteVersion = Number(remote.updated_at || 0);
         const localData = readMongoData();
         const localSnapshot = mongoDataSnapshot(localData);
-        const remoteSnapshot = mongoDataSnapshot(remote.data || {});
+        const remoteData = normalizeMongoData(remote.data || {});
+        const remoteSnapshot = mongoDataSnapshot(remoteData);
+        const localChangedDuringConnect = localSnapshot !== initialLocalSnapshot;
 
-        if (localSnapshot !== remoteSnapshot) {
-          await saveLocalData(localData, true, remoteVersion);
-        } else {
+        if (remoteVersion > 0 && !localChangedDuringConnect) {
+          Object.entries(MONGO_DATA_KEYS).forEach(([key, field]) => {
+            window.localStorage.setItem(key, JSON.stringify(remoteData[field]));
+            window.dispatchEvent(
+              new CustomEvent("swingTrader:cloud-data-updated", { detail: { key } }),
+            );
+          });
           window.localStorage.setItem(versionKey, String(remoteVersion));
           window.localStorage.setItem(snapshotKey, remoteSnapshot);
           setMongoSyncError("");
           setMongoSyncStatus("Synced to MongoDB");
+        } else {
+          await saveLocalData(localData, true, remoteVersion);
         }
         ready = true;
       } catch (error) {
@@ -318,7 +411,7 @@ export function AuthProvider({ children }) {
       window.removeEventListener("swingTrader:cloud-data-updated", queueSync);
       window.removeEventListener("storage", queueSync);
     };
-  }, [user, firebaseSyncReadyUid]);
+  }, [user]);
 
   const value = useMemo(() => ({
     user,

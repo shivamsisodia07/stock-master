@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 NSE_TIMEZONE = ZoneInfo("Asia/Kolkata")
 TIMEFRAMES = ("daily", "weekly", "monthly", "quarterly")
-CHART_TIMEFRAMES = (*TIMEFRAMES, "60m", "75m")
+CHART_TIMEFRAMES = (*TIMEFRAMES, "4h", "15m", "60m", "75m", "yearly")
 MIN_ZONE_SCORE = 5
 
 
@@ -52,7 +52,7 @@ def _strength_score(candles: list[dict], leg_in_index: int, leg_out_index: int, 
 
 
 def _is_forming_candle(candle: dict, timeframe: str, now: datetime) -> bool:
-    if timeframe in ("60m", "75m"):
+    if timeframe in ("4h", "15m", "60m", "75m"):
         candle_start = datetime.fromtimestamp(
             candle["date"],
             timezone.utc,
@@ -62,8 +62,9 @@ def _is_forming_candle(candle: dict, timeframe: str, now: datetime) -> bool:
             return False
 
         session_close = candle_start.replace(hour=15, minute=30, second=0, microsecond=0)
+        interval_minutes = int(timeframe[:-1]) * (60 if timeframe.endswith("h") else 1)
         candle_end = min(
-            candle_start + timedelta(minutes=int(timeframe[:-1])),
+            candle_start + timedelta(minutes=interval_minutes),
             session_close,
         )
         return local_now < candle_end
@@ -97,6 +98,17 @@ def _is_forming_candle(candle: dict, timeframe: str, now: datetime) -> bool:
             today == last_session_day and market_time >= time(15, 30)
         )
         return not period_complete
+    if timeframe == "yearly":
+        if candle_date.year != today.year:
+            return False
+        last_session_day = datetime(today.year, 12, 31).date()
+        while last_session_day.weekday() > 4:
+            last_session_day = last_session_day.fromordinal(last_session_day.toordinal() - 1)
+        market_time = now.astimezone(NSE_TIMEZONE).time()
+        year_complete = today > last_session_day or (
+            today == last_session_day and market_time >= time(15, 30)
+        )
+        return not year_complete
     raise ValueError(f"Unsupported timeframe: {timeframe}")
 
 

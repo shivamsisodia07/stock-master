@@ -10,6 +10,7 @@ import useMarketData from "../scanner/useMarketData.js";
 import { TIMEFRAMES, tradePlanFor, zonesFor } from "../scanner/zones.js";
 import useWatchlist from "../watchlist/useWatchlist.js";
 import TradingViewWidget from "../../components/TradingViewWidget.jsx";
+import MultiTimeframeSetups from "./MultiTimeframeSetups.jsx";
 
 function StockNews({ symbol }) {
   const [feed, setFeed] = useState(null);
@@ -144,6 +145,8 @@ export default function StockPage({ navigate, symbol }) {
             })}
           </div>
         </section>
+
+        <MultiTimeframeSetups stock={stock} />
 
         <section className="stock-tradingview-section" aria-label="Fundamental analysis">
           <article className="tradingview-panel">

@@ -6,7 +6,8 @@ import ScannerPage from "./features/scanner/ScannerPage.jsx";
 import StockPage from "./features/stocks/StockPage.jsx";
 import WatchlistPage from "./features/watchlist/WatchlistPage.jsx";
 import TradeJournalPage from "./features/trade-journal/TradeJournalPage.jsx";
-import SampleTradesPage from "./features/sample-trades/SampleTradesPage.jsx";
+import TradeTrackerPage from "./features/trade-tracker/TradeTrackerPage.jsx";
+import MultiTimeframeTradeSetups from "./features/income-trades/MultiTimeframeTradeSetups.jsx";
 import ChartPage from "./features/chart/ChartPage.jsx";
 import useAppRouter from "./lib/useAppRouter.js";
 import { AuthProvider, useCloudSync } from "./lib/firebaseSync.jsx";
@@ -18,14 +19,15 @@ const ROUTES = {
   "/watchlist": WatchlistPage,
   "/alerts": AlertsPage,
   "/journal": TradeJournalPage,
-  "/sample-trades": SampleTradesPage,
+  "/trade-tracker": TradeTrackerPage,
+  "/multi-timeframe-setups": MultiTimeframeTradeSetups,
 };
 
 function AppContent() {
   const { pathname, navigate } = useAppRouter();
   const { user, authReady } = useCloudSync();
   const stockRoute = pathname.match(/^\/stocks\/([^/]+)$/);
-  const chartRoute = pathname.match(/^\/charts\/([^/]+)(?:\/(daily|weekly|monthly|quarterly|60m|75m))?$/);
+  const chartRoute = pathname.match(/^\/charts\/([^/]+)(?:\/(daily|weekly|monthly|quarterly|15m|60m|75m))?$/);
   const Page = chartRoute ? ChartPage : stockRoute ? StockPage : ROUTES[pathname];
   const pageRequiresLogin = pathname !== "/" && pathname !== "/learn";
   const accessDenied = pageRequiresLogin && (!authReady || !user);

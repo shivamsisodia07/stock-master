@@ -672,10 +672,10 @@ def get_market_data() -> dict:
 
 
 def get_chart_data(symbol: str, timeframe: str) -> dict:
-    if timeframe not in (*TIMEFRAMES, "60m", "75m"):
-        raise HTTPException(status_code=400, detail="Timeframe must be daily, weekly, monthly, quarterly, 60m, or 75m.")
+    if timeframe not in (*TIMEFRAMES, "15m", "60m", "75m"):
+        raise HTTPException(status_code=400, detail="Timeframe must be daily, weekly, monthly, quarterly, 15m, 60m, or 75m.")
     normalized_symbol = symbol.upper().removesuffix(".NS")
-    if timeframe in ("60m", "75m"):
+    if timeframe in ("15m", "60m", "75m"):
         now = datetime.now(timezone.utc)
         if normalized_symbol not in _history_by_symbol or not _history_by_symbol[normalized_symbol].get("daily"):
             _refresh_symbol_history(normalized_symbol, now)
@@ -690,7 +690,7 @@ def get_chart_data(symbol: str, timeframe: str) -> dict:
                 interval,
                 preserve_time=True,
             ).get(normalized_symbol, [])
-            candles = downloaded if timeframe == "60m" else _aggregate_intraday_candles(downloaded)
+            candles = downloaded if timeframe in ("15m", "60m") else _aggregate_intraday_candles(downloaded)
             if not candles:
                 raise HTTPException(status_code=503, detail=f"No {timeframe} chart history is currently available for {normalized_symbol}.")
             _intraday_chart_cache[cache_key] = (now, candles)
@@ -711,6 +711,7 @@ def get_chart_data(symbol: str, timeframe: str) -> dict:
             zone_timeframe: calculate_sma7_trend(history.get(zone_timeframe, []))
             for zone_timeframe in TIMEFRAMES
         }
+        trends[timeframe] = calculate_sma7_trend(candles)
         updated_at = _history_updated_at_by_symbol.get(normalized_symbol)
         return {
             "symbol": normalized_symbol,

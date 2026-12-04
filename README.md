@@ -64,13 +64,13 @@ match /users/{userId}/syncData/{dataId} {
 }
 ```
 
-MongoDB stores a per-user copy of the watchlist, alert rules, alert history, and alert delivery settings. Copy the values from `backend/.env.example` into `backend/.env` (do not overwrite existing settings), then set:
+MongoDB stores a per-user copy of the watchlist, alert rules, alert history, alert delivery settings, and Trade Tracker plans in `user_workspace.data.trade_tracker`. Existing `sample_trades` workspace data is renamed automatically when that user's workspace is next read or saved. Trade journal entries are stored separately in the `user_journal_trades` collection and are scoped to the signed-in Firebase user. Copy the values from `backend/.env.example` into `backend/.env` (do not overwrite existing settings), then set:
 
 - `MONGODB_URI` to your MongoDB Atlas or self-hosted connection string. For Atlas, create a database user and allow the backend host in Network Access. URL-encode special characters in the username or password.
 - `MONGODB_DATABASE` to the database name you want to use.
 - `FIREBASE_PROJECT_ID` to the same project ID used by `VITE_FIREBASE_PROJECT_ID`. The backend verifies Firebase ID tokens before reading or writing user data.
 
-Keep `backend/.env` private; it is ignored by Git. Restart the backend after setting these values. Once signed in, Firebase syncs the browser workspace across devices, while MongoDB keeps a backend copy of watchlists and alert data. This does not include market-data cache or the server-backed trade journal.
+Keep `backend/.env` private; it is ignored by Git. Restart the backend after setting these values. Once signed in, Firebase syncs the browser workspace across devices, while MongoDB stores the user-specific workspace and trade journal. This does not include the market-data cache.
 
 Open the Vite URL printed in the terminal (normally `http://localhost:5173`). The API is available at `http://127.0.0.1:8000`; `/api/health` checks that it is running. API documentation is available at `/docs` and `/api/docs`.
 
@@ -99,13 +99,14 @@ The production build is written to `backend/static`; FastAPI serves the app and 
 - Provides a home page, learning center, scanner, watchlist, alerts, and per-stock detail pages with browser back/forward navigation. The learning center covers price action, zone identification, scoring, strategy frameworks, trade planning, and risk. Stock detail pages show trade plans for every available timeframe plus recent Yahoo Finance news and company calendar dates.
 - Offers compact table and tile layouts for scanner results.
 - Imports OHLC CSV files with date, symbol, open, high, low, close, and volume columns; imported prices remain static, while weekly and monthly candles are aggregated from the provided daily data.
-- Saves watchlist symbols, alert rules, and recent alert history in browser storage and mirrors them per signed-in user to MongoDB. Optional browser notifications trigger when a refreshed quote enters a saved zone.
+- Saves watchlist symbols, alert rules, recent alert history, and Trade Tracker plans in browser storage and mirrors them per signed-in user to MongoDB. Optional browser notifications trigger when a refreshed quote enters a saved zone.
+- Stores trade journal entries in MongoDB with Firebase-authenticated, per-user create, read, update, and delete operations.
 - Provides full-page interactive candlestick charts with one nearest zone per timeframe. The selected timeframe is shown by default; overlays for other timeframes can be toggled individually or hidden together. Charts also support daily/weekly/monthly/quarterly views, volume, SMA 20/50 and EMA 9/20/50 overlays, crosshair OHLC details, pan/zoom, and per-stock notes.
 - Shows the mapped sector index chart and its demand/supply zones beside or below each stock chart, with linked time-range zoom, an adjustable minimum zone-score filter (6+ by default), and a clearly labeled NIFTY India Digital ETF proxy for telecom/digital stocks.
 - Adds 60-minute and 75-minute chart views with demand and supply zones detected from completed candles. The 75-minute chart aggregates five 15-minute Yahoo Finance bars per session; both intraday views depend on Yahoo Finance history availability.
 - Tracks long and short plans against the latest available quote, automatically records entry activation and target/stop exits, and summarizes expected reward/risk and realized P&L.
 - Supports Google sign-in and per-user Firestore sync for browser-saved workspace data when Firebase is configured.
-- Stores the latest nightly scan for all six income-trade setups in SQLite and displays its matches and scan status on the home dashboard.
+- Provides a Multi-Timeframe Trade Setups dashboard for six Nifty 100 setup profiles. Results are saved as the latest MongoDB snapshot and displayed by setup.
 
 ### Zone score
 
@@ -132,20 +133,17 @@ CSV imports accept common header aliases such as `timestamp`, `ticker`, `o`, `h`
 
 ## Nightly income-trade scans
 
-The scheduled command scans all six income-trade setups across the Nifty 100 and saves results to `backend/data/trade_scans.sqlite3`. The Home dashboard shows matches from the latest run. Set `TRADE_SCAN_DB_PATH` if the database should live elsewhere. Run one scan manually from the project root with:
+The FastAPI backend scans all six Multi-Timeframe Trade Setups across the Nifty 100 at **00:00 Asia/Kolkata** and replaces the latest snapshot in the MongoDB `daily_trade_scans` collection (`_id: "latest"`). The dashboard reads this saved snapshot rather than starting a scan when a setup tab is selected. If today's scan has not run when the backend starts, it runs a catch-up scan. Keep the backend running continuously and use a single worker; each worker starts its own in-process scheduler.
+
+The scanner uses `MONGODB_URI` and `MONGODB_DATABASE` from `backend/.env`. A setup-level scan failure keeps that setup's last successful rows; individual symbol failures keep the prior row for that symbol. Refreshing the dashboard only reloads MongoDB and does not trigger a scan.
+
+Run one scan manually from the project root with:
 
 ```powershell
 python -m backend.jobs.nightly_trade_scan
 ```
 
-On a Linux host with cron, add this to the crontab to run every night at 10:00 PM India time:
-
-```cron
-CRON_TZ=Asia/Kolkata
-0 22 * * * cd /path/to/stock-master && /path/to/stock-master/.venv/bin/python -m backend.jobs.nightly_trade_scan >> /path/to/stock-master/backend/data/nightly-trade-scan.log 2>&1
-```
-
-Replace both project paths with the absolute deployment path. If your cron implementation does not support `CRON_TZ`, configure the host's timezone as `Asia/Kolkata`. On Windows, create a daily 10:00 PM task in Task Scheduler that runs `python.exe` with `-m backend.jobs.nightly_trade_scan` as arguments and the project root as **Start in**. A run that has setup-level or per-stock failures is saved for review and exits with a non-zero status.
+The manual command reads the same `backend/.env` configuration and replaces the latest snapshot. MongoDB must be reachable from the backend host for either scheduled or manual persistence to succeed.
 
 ## Data and risk notes
 

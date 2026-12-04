@@ -1,12 +1,21 @@
 import axios from "axios";
 import { API_BASE_URL } from "../utlis/baseUrl.js";
 import { API_ROUTES } from "../utlis/api_routes.js";
+import { firebaseAuthHeaders } from "./firebaseSync.jsx";
 
 const apiClient = axios.create({ baseURL: API_BASE_URL });
 
-async function request(path, signal, options = {}) {
+async function request(path, signal, options = {}, authenticated = false) {
   try {
-    const response = await apiClient.request({ url: path, signal, ...options });
+    const headers = authenticated
+      ? { ...options.headers, ...await firebaseAuthHeaders() }
+      : options.headers;
+    const response = await apiClient.request({
+      url: path,
+      signal,
+      ...options,
+      ...(headers ? { headers } : {}),
+    });
     return response.data;
   } catch (error) {
     if (axios.isCancel(error)) throw error;
@@ -57,19 +66,23 @@ export function scanIncomeTrades(mode, symbol, signal) {
   return request(API_ROUTES.INCOME_TRADE_SCAN(mode, symbol), signal);
 }
 
+export function scanMultiTimeframeSetups(mode, signal) {
+  return request(API_ROUTES.MULTI_TIMEFRAME_SCAN(mode), signal);
+}
+
 export function getJournalTrades(signal) {
-  return request(API_ROUTES.TRADES, signal);
+  return request(API_ROUTES.TRADES, signal, {}, true);
 }
 
 export function saveJournalTrade(trade, id) {
   return request(id ? API_ROUTES.TRADE(id) : API_ROUTES.TRADES, undefined, {
     method: id ? "PUT" : "POST",
     data: trade,
-  });
+  }, true);
 }
 
 export function deleteJournalTrade(id) {
-  return request(API_ROUTES.TRADE(id), undefined, { method: "DELETE" });
+  return request(API_ROUTES.TRADE(id), undefined, { method: "DELETE" }, true);
 }
 
 export function getTradeSetupGuide(signal) {

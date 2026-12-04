@@ -23,6 +23,7 @@ const TREND_TIMEFRAMES = [
 
 const CHART_TIMEFRAMES = [
   ...TREND_TIMEFRAMES,
+  ["15m", "15 mins"],
   ["60m", "60 mins"],
   ["75m", "75 mins"],
 ];

@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import {
   AreaSeries,
+  BaselineSeries,
   CandlestickSeries,
   CrosshairMode,
   HistogramSeries,
@@ -19,10 +20,20 @@ const TIMEFRAME_LABELS = {
   quarterly: "Quarterly",
   "60m": "60 mins",
   "75m": "75 mins",
+  "15m": "15 mins",
 };
-const ZONE_TIMEFRAME_LABELS = Object.fromEntries(
-  Object.entries(TIMEFRAME_LABELS),
-);
+const EMPTY_ARRAY = [];
+
+function chartTheme() {
+  return document.documentElement.dataset.theme === "light"
+    ? { background: "#f7f9fc", text: "#586579", grid: "#e5eaf1", border: "#d8e0eb" }
+    : { background: "#0e1625", text: "#8190a7", grid: "#1d293d", border: "#29364d" };
+}
+const ZONE_TIMEFRAME_LABELS = {
+  ...TIMEFRAME_LABELS,
+  "4h": "4 hours",
+  yearly: "Yearly",
+};
 
 const INDICATOR_OPTIONS = [
   ["volume", "Volume"],
@@ -263,6 +274,9 @@ export default function PriceChart({
   currentPrice,
   selectedTimeframe,
   symbol,
+  requiredIndicators = EMPTY_ARRAY,
+  highlightZones = EMPTY_ARRAY,
+  tradeLevels = EMPTY_ARRAY,
   fullScreen = false,
   fullscreenInModal = false,
   onToggleFullScreen,
@@ -274,6 +288,7 @@ export default function PriceChart({
   const mainSeriesRef = useRef(null);
   const currentPriceLineRef = useRef(null);
   const zoneLinesRef = useRef([]);
+  const tradeLevelLinesRef = useRef([]);
   const renderedDrawingsRef = useRef([]);
   const drawingToolRef = useRef("pan");
   const pendingPointRef = useRef(null);
@@ -351,21 +366,22 @@ export default function PriceChart({
     const container = containerRef.current;
     if (!container || !candles?.length) return undefined;
 
+    const theme = chartTheme();
     const chart = createChart(container, {
       width: Math.max(container.clientWidth, 320),
       height: Math.max(container.clientHeight, 280),
       layout: {
-        background: { color: "#0e1625" },
-        textColor: "#8190a7",
+        background: { color: theme.background },
+        textColor: theme.text,
         fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace",
         attributionLogo: true,
       },
       grid: {
-        vertLines: { color: "#1d293d" },
-        horzLines: { color: "#243148" },
+        vertLines: { color: theme.grid },
+        horzLines: { color: theme.grid },
       },
-      rightPriceScale: { borderColor: "#29364d" },
-      timeScale: { borderColor: "#29364d", timeVisible: selectedTimeframe === "60m" || selectedTimeframe === "75m" },
+      rightPriceScale: { borderColor: theme.border },
+      timeScale: { borderColor: theme.border, timeVisible: ["15m", "60m", "75m"].includes(selectedTimeframe) },
       crosshair: { mode: CrosshairMode.Normal },
       handleScroll: {
         mouseWheel: true,
@@ -380,6 +396,31 @@ export default function PriceChart({
       },
       localization: { priceFormatter: money },
     });
+
+    for (const zone of highlightZones) {
+      const proximal = Number(zone.proximal);
+      const distal = Number(zone.distal);
+      if (!Number.isFinite(proximal) || !Number.isFinite(distal) || proximal === distal) continue;
+      const demand = zone.type === "demand";
+      const color = demand ? "#57d6a0" : "#fa7f87";
+      const fill = demand ? "rgba(87, 214, 160, 0.18)" : "rgba(250, 127, 135, 0.16)";
+      const zoneSeries = chart.addSeries(BaselineSeries, {
+        baseValue: { type: "price", price: Math.min(proximal, distal) },
+        topLineColor: color,
+        topFillColor1: fill,
+        topFillColor2: fill,
+        bottomLineColor: color,
+        bottomFillColor1: "rgba(0, 0, 0, 0)",
+        bottomFillColor2: "rgba(0, 0, 0, 0)",
+        lastValueVisible: false,
+        priceLineVisible: false,
+        crosshairMarkerVisible: false,
+      });
+      zoneSeries.setData(candles.map((candle) => ({
+        time: candle.date,
+        value: Math.max(proximal, distal),
+      })));
+    }
 
     let mainSeries;
     if (chartType === "line") {
@@ -441,7 +482,7 @@ export default function PriceChart({
       }
     }
     for (const [key, period] of [["ema9", 9], ["ema20", 20], ["ema50", 50]]) {
-      if (indicators[key]) {
+      if (indicators[key] || requiredIndicators.includes(key)) {
         addIndicatorLine(chart, exponentialMovingAverageData(candles, period), {
           color: lineColors[key],
           lineWidth: 2,
@@ -641,7 +682,24 @@ export default function PriceChart({
       currentPriceLineRef.current = null;
       zoneLinesRef.current = [];
     };
-  }, [candles, zonesByTimeframe, selectedTimeframe, chartType, indicators]);
+  }, [candles, zonesByTimeframe, selectedTimeframe, chartType, indicators, requiredIndicators, highlightZones]);
+
+  useEffect(() => {
+    const chart = chartRef.current;
+    if (!chart) return undefined;
+    const applyTheme = () => {
+      const theme = chartTheme();
+      chart.applyOptions({
+        layout: { background: { color: theme.background }, textColor: theme.text },
+        grid: { vertLines: { color: theme.grid }, horzLines: { color: theme.grid } },
+        rightPriceScale: { borderColor: theme.border },
+        timeScale: { borderColor: theme.border },
+      });
+    };
+    const observer = new MutationObserver(applyTheme);
+    observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
+    return () => observer.disconnect();
+  }, [chartRevision]);
 
   useEffect(() => {
     zoneLinesRef.current.forEach(({ timeframe, zone, line }) => {
@@ -655,6 +713,24 @@ export default function PriceChart({
   useEffect(() => {
     if (currentPrice > 0) currentPriceLineRef.current?.applyOptions({ price: currentPrice });
   }, [currentPrice]);
+
+  useEffect(() => {
+    const mainSeries = mainSeriesRef.current;
+    if (!mainSeries) return;
+    for (const line of tradeLevelLinesRef.current) mainSeries.removePriceLine(line);
+    tradeLevelLinesRef.current = [];
+    for (const level of tradeLevels) {
+      if (!Number.isFinite(Number(level.price))) continue;
+      tradeLevelLinesRef.current.push(mainSeries.createPriceLine({
+        price: Number(level.price),
+        color: level.color,
+        lineWidth: 2,
+        lineStyle: LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: level.label,
+      }));
+    }
+  }, [tradeLevels, chartRevision]);
 
   useEffect(() => {
     const chart = chartRef.current;
@@ -694,7 +770,8 @@ export default function PriceChart({
 
   if (!candles?.length) return <div className="chart-empty">No candles available for this timeframe.</div>;
   const displayedCandle = hoveredCandle || candles[candles.length - 1];
-  const activeIndicatorCount = Object.values(indicators).filter(Boolean).length;
+  const activeIndicatorCount = Object.values(indicators).filter(Boolean).length
+    + requiredIndicators.filter((key) => !indicators[key]).length;
 
   function changeDrawingTool(event) {
     const nextTool = event.target.value;
@@ -747,7 +824,8 @@ export default function PriceChart({
                 <label key={key}>
                   <input
                     type="checkbox"
-                    checked={indicators[key]}
+                    checked={indicators[key] || requiredIndicators.includes(key)}
+                    disabled={requiredIndicators.includes(key)}
                     onChange={(event) => setIndicators((current) => ({ ...current, [key]: event.target.checked }))}
                   />
                   <span>{label}</span>

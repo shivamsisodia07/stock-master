@@ -202,6 +202,37 @@ class MarketDataTests(unittest.TestCase):
 
         self.assertEqual(chart["candles"][-1], latest_session)
 
+    def test_intraday_charts_support_15m_and_include_sma7_trend(self):
+        candles = [
+            {
+                "date": 1795698000 + index * 900,
+                "open": 100 + index,
+                "high": 102 + index,
+                "low": 99 + index,
+                "close": 101 + index,
+                "volume": 1000,
+            }
+            for index in range(10)
+        ]
+        history = {"daily": candles, "weekly": [], "monthly": [], "quarterly": []}
+
+        with (
+            patch.object(market_data, "_history_by_symbol", {"TEST": history}),
+            patch.object(market_data, "_history_updated_at_by_symbol", {"TEST": datetime.now(timezone.utc)}),
+            patch.object(market_data, "_intraday_chart_cache", {}),
+            patch.object(market_data, "_quotes_by_symbol", {}),
+            patch(
+                "backend.services.market_data._download_candles",
+                return_value={"TEST": candles},
+            ) as download_candles,
+            patch("backend.services.market_data.detect_zones", return_value=[]),
+        ):
+            chart = get_chart_data("TEST", "15m")
+
+        self.assertEqual(chart["candles"], candles)
+        self.assertEqual(chart["trends"]["15m"]["trend"], "UPTREND")
+        self.assertEqual(download_candles.call_args.args[1:], ("60d", "15m"))
+
     def test_intraday_quote_aggregates_latest_session_ohlcv(self):
         ticker = "TATASTEEL.NS"
         columns = pd.MultiIndex.from_tuples([

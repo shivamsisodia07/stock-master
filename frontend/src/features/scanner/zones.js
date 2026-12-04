@@ -67,7 +67,11 @@ export function zonesMeetingFilters(stock, timeframe, {
     if (!zone || (zoneType !== "all" && zoneType !== type) || zone.score < scoreThreshold) return [type, null];
     if (freshness !== "all" && zone.freshness !== freshness) return [type, null];
     const plan = tradePlanFor(stock, timeframe, zone);
-    if (!plan || plan.entryDistancePct > maxDistancePct || plan.riskReward < minRiskReward) return [type, null];
+    if (
+      !plan ||
+      plan.entryDistancePct > maxDistancePct ||
+      (minRiskReward !== "any" && plan.riskReward < minRiskReward)
+    ) return [type, null];
     return [type, zone];
   }));
 }

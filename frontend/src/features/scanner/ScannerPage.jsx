@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import LoadingIndicator from "../../components/LoadingIndicator.jsx";
 import useAlerts from "../alerts/useAlerts.js";
 import useWatchlist from "../watchlist/useWatchlist.js";
@@ -31,19 +31,127 @@ const SORT_OPTIONS = [
 const ZONE_DISTANCE_FILTERS = [5, 10, 15, "any"];
 const RISK_REWARD_FILTERS = [0, 1, 1.5, 2, 3, "any"];
 const ZONE_SCORE_FILTERS = [5, 6, 7];
+const DEFAULT_SCANNER_SETTINGS = {
+  filter: "all",
+  timeframe: "monthly",
+  resultsView: "tiles",
+  minScore: 5,
+  maxDistancePct: 10,
+  minRiskReward: 1.5,
+  zoneFreshness: "fresh",
+  search: "",
+  sort: "score-distance",
+};
+const DEFAULT_SCANNER_PARAMS = {
+  zone: DEFAULT_SCANNER_SETTINGS.filter,
+  timeframe: DEFAULT_SCANNER_SETTINGS.timeframe,
+  view: DEFAULT_SCANNER_SETTINGS.resultsView,
+  minScore: String(DEFAULT_SCANNER_SETTINGS.minScore),
+  maxDistance: String(DEFAULT_SCANNER_SETTINGS.maxDistancePct),
+  minRewardRisk: String(DEFAULT_SCANNER_SETTINGS.minRiskReward),
+  freshness: DEFAULT_SCANNER_SETTINGS.zoneFreshness,
+  search: DEFAULT_SCANNER_SETTINGS.search,
+  sort: DEFAULT_SCANNER_SETTINGS.sort,
+};
+
+function readScannerSettings() {
+  const params = new URLSearchParams(window.location.search);
+  const zoneType = params.get("zone");
+  const timeframe = params.get("timeframe");
+  const resultsView = params.get("view");
+  const minScore = Number(params.get("minScore"));
+  const rawDistance = params.get("maxDistance");
+  const distance = Number(rawDistance);
+  const rawRewardRisk = params.get("minRewardRisk");
+  const rewardRisk = Number(rawRewardRisk);
+  const minRiskReward =
+    rawRewardRisk === "any"
+      ? "any"
+      : rawRewardRisk !== null && RISK_REWARD_FILTERS.includes(rewardRisk)
+        ? rewardRisk
+        : DEFAULT_SCANNER_SETTINGS.minRiskReward;
+  const zoneFreshness = params.get("freshness");
+  const sort = params.get("sort");
+
+  return {
+    filter: FILTERS.some(([value]) => value === zoneType)
+      ? zoneType
+      : DEFAULT_SCANNER_SETTINGS.filter,
+    timeframe: TIMEFRAMES.some(([value]) => value === timeframe)
+      ? timeframe
+      : DEFAULT_SCANNER_SETTINGS.timeframe,
+    resultsView: ["tiles", "table"].includes(resultsView)
+      ? resultsView
+      : DEFAULT_SCANNER_SETTINGS.resultsView,
+    minScore: ZONE_SCORE_FILTERS.includes(minScore)
+      ? minScore
+      : DEFAULT_SCANNER_SETTINGS.minScore,
+    maxDistancePct:
+      rawDistance === "any"
+        ? Number.POSITIVE_INFINITY
+        : ZONE_DISTANCE_FILTERS.includes(distance)
+          ? distance
+          : DEFAULT_SCANNER_SETTINGS.maxDistancePct,
+    minRiskReward,
+    zoneFreshness: FRESHNESS_FILTERS.some(
+      ([value]) => value === zoneFreshness,
+    )
+      ? zoneFreshness
+      : DEFAULT_SCANNER_SETTINGS.zoneFreshness,
+    search: params.get("search") ?? DEFAULT_SCANNER_SETTINGS.search,
+    sort: SORT_OPTIONS.some(([value]) => value === sort)
+      ? sort
+      : DEFAULT_SCANNER_SETTINGS.sort,
+  };
+}
 
 export default function ScannerPage({ navigate }) {
   const market = useMarketData();
   const watchlist = useWatchlist();
-  const [filter, setFilter] = useState("all");
-  const [timeframe, setTimeframe] = useState("monthly");
-  const [resultsView, setResultsView] = useState("tiles");
-  const [minScore, setMinScore] = useState(5);
-  const [maxDistancePct, setMaxDistancePct] = useState(10);
-  const [minRiskReward, setMinRiskReward] = useState(1);
-  const [zoneFreshness, setZoneFreshness] = useState("all");
-  const [search, setSearch] = useState("");
-  const [sort, setSort] = useState("score-distance");
+  const [settings, setSettings] = useState(readScannerSettings);
+  const {
+    filter,
+    timeframe,
+    resultsView,
+    minScore,
+    maxDistancePct,
+    minRiskReward,
+    zoneFreshness,
+    search,
+    sort,
+  } = settings;
+  const updateSetting = (key, value) =>
+    setSettings((current) => ({ ...current, [key]: value }));
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const params = url.searchParams;
+    const values = {
+      zone: settings.filter,
+      timeframe: settings.timeframe,
+      view: settings.resultsView,
+      minScore: String(settings.minScore),
+      maxDistance: Number.isFinite(settings.maxDistancePct)
+        ? String(settings.maxDistancePct)
+        : "any",
+      minRewardRisk: String(settings.minRiskReward),
+      freshness: settings.zoneFreshness,
+      search: settings.search,
+      sort: settings.sort,
+    };
+
+    Object.entries(values).forEach(([key, value]) => {
+      if (value === DEFAULT_SCANNER_PARAMS[key]) params.delete(key);
+      else params.set(key, value);
+    });
+
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, [settings]);
+
   const stocks = market.stocks;
   const updatedAt = market.updatedAt;
   const universe = market.universe;
@@ -211,7 +319,7 @@ export default function ScannerPage({ navigate }) {
                   role="tab"
                   className={`tab ${filter === value ? "active" : ""}`}
                   aria-selected={filter === value}
-                  onClick={() => setFilter(value)}
+                  onClick={() => updateSetting("filter", value)}
                 >
                   {label}
                   <span>
@@ -235,7 +343,7 @@ export default function ScannerPage({ navigate }) {
                   role="tab"
                   className={`tab ${timeframe === value ? "active" : ""}`}
                   aria-selected={timeframe === value}
-                  onClick={() => setTimeframe(value)}
+                  onClick={() => updateSetting("timeframe", value)}
                 >
                   {label}
                 </button>
@@ -249,7 +357,7 @@ export default function ScannerPage({ navigate }) {
                 type="search"
                 placeholder="Search stocks..."
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => updateSetting("search", event.target.value)}
               />
             </label>
             <label className="filter-control">
@@ -258,7 +366,8 @@ export default function ScannerPage({ navigate }) {
                 aria-label="Maximum distance from entry"
                 value={Number.isFinite(maxDistancePct) ? maxDistancePct : "any"}
                 onChange={(event) =>
-                  setMaxDistancePct(
+                  updateSetting(
+                    "maxDistancePct",
                     event.target.value === "any"
                       ? Number.POSITIVE_INFINITY
                       : Number(event.target.value),
@@ -278,7 +387,12 @@ export default function ScannerPage({ navigate }) {
                 aria-label="Minimum reward to risk ratio"
                 value={minRiskReward}
                 onChange={(event) =>
-                  setMinRiskReward(Number(event.target.value))
+                  updateSetting(
+                    "minRiskReward",
+                    event.target.value === "any"
+                      ? "any"
+                      : Number(event.target.value),
+                  )
                 }
               >
                 {RISK_REWARD_FILTERS.map((value) => (
@@ -293,7 +407,9 @@ export default function ScannerPage({ navigate }) {
               <select
                 aria-label="Minimum zone score"
                 value={minScore}
-                onChange={(event) => setMinScore(Number(event.target.value))}
+                onChange={(event) =>
+                  updateSetting("minScore", Number(event.target.value))
+                }
               >
                 {ZONE_SCORE_FILTERS.map((value) => (
                     <option key={value} value={value}>
@@ -308,7 +424,9 @@ export default function ScannerPage({ navigate }) {
               <select
                 aria-label="Zone freshness"
                 value={zoneFreshness}
-                onChange={(event) => setZoneFreshness(event.target.value)}
+                onChange={(event) =>
+                  updateSetting("zoneFreshness", event.target.value)
+                }
               >
                 {FRESHNESS_FILTERS.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -322,7 +440,7 @@ export default function ScannerPage({ navigate }) {
               <select
                 aria-label="Sort results"
                 value={sort}
-                onChange={(event) => setSort(event.target.value)}
+                onChange={(event) => updateSetting("sort", event.target.value)}
               >
                 {SORT_OPTIONS.map(([value, label]) => (
                   <option key={value} value={value}>
@@ -350,7 +468,7 @@ export default function ScannerPage({ navigate }) {
               ? `max ${maxDistancePct}% entry distance`
               : "any entry distance"}{" "}
             ·{" "}
-            {minRiskReward
+            {minRiskReward !== 0 && minRiskReward !== "any"
               ? `minimum reward/risk ${minRiskReward}R`
               : "any reward/risk"}{" "}
             · zone freshness {zoneFreshness === "all" ? "any" : zoneFreshness}.
@@ -369,7 +487,7 @@ export default function ScannerPage({ navigate }) {
               type="button"
               className={resultsView === "table" ? "active" : ""}
               aria-pressed={resultsView === "table"}
-              onClick={() => setResultsView("table")}
+              onClick={() => updateSetting("resultsView", "table")}
             >
               Table
             </button>
@@ -377,7 +495,7 @@ export default function ScannerPage({ navigate }) {
               type="button"
               className={resultsView === "tiles" ? "active" : ""}
               aria-pressed={resultsView === "tiles"}
-              onClick={() => setResultsView("tiles")}
+              onClick={() => updateSetting("resultsView", "tiles")}
             >
               Tiles
             </button>
