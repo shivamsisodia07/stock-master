@@ -7,6 +7,14 @@ export const TIMEFRAMES = [
 
 export const MIN_ZONE_SCORE = 5;
 
+export function matchesMaxPrice(stock, maxPrice) {
+  const price = Number(stock.price);
+  if (!Number.isFinite(price)) return false;
+  if (maxPrice === "") return true;
+  const maximum = Number(maxPrice);
+  return Number.isFinite(maximum) && price <= maximum;
+}
+
 const ZONE_FIELDS = {
   daily: ["demand", "supply"],
   weekly: ["weekly_demand", "weekly_supply"],

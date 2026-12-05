@@ -192,7 +192,7 @@ export default function LearnPage({ navigate }) {
           <PriceActionChart variant="breakout" />
         </section>
 
-        <section className="learn-section" id="trade-plan">
+        {/* <section className="learn-section" id="trade-plan">
           <LessonHeading eyebrow="06 · TRADE PLANNING" title="From a zone to a defined plan" description="A repeatable process helps separate a hypothesis from an execution decision." />
           <ol className="learn-checklist">
             <li><b>Write the premise.</b> What structure and reaction make the zone relevant? What evidence would contradict it?</li>
@@ -203,16 +203,16 @@ export default function LearnPage({ navigate }) {
             <li><b>Size for a fixed risk budget.</b> Illustratively, a hypothetical ₹500 risk budget and ₹4 risk per share yields 125 shares before costs, liquidity, and gap risk. This is only arithmetic—not a recommended risk amount or position.</li>
             <li><b>Review after the trade.</b> Log the setup, rules followed, costs, and outcome. Evaluate a series of trades, not one outcome.</li>
           </ol>
-        </section>
+        </section> */}
 
-        <section className="learn-section learn-trade-setup" id="trading-setup" aria-label="Complete trading setup">
+        {/* <section className="learn-section learn-trade-setup" id="trading-setup" aria-label="Complete trading setup">
           <Suspense fallback={<div className="loading-banner"><LoadingIndicator label="Loading the full trading setup…" /></div>}>
             <TradeSetupDocument />
           </Suspense>
-        </section>
+        </section> */}
 
         <section className="learn-section" id="advanced">
-          <LessonHeading eyebrow="07 · ADVANCED CONTEXT" title="Improve the process, not the prediction" description="More chart concepts do not necessarily mean better decisions. Advanced work is about testing assumptions and managing uncertainty." />
+          <LessonHeading eyebrow="06 · ADVANCED CONTEXT" title="Improve the process, not the prediction" description="More chart concepts do not necessarily mean better decisions. Advanced work is about testing assumptions and managing uncertainty." />
           <div className="learn-concept-grid">
             <ConceptCard title="Confluence without double-counting">
               <p>Structure, zones, and a breakout can describe the same underlying price move. Treating every related observation as independent confirmation can create false confidence. Record what each piece of evidence adds and what would disprove it.</p>
@@ -230,7 +230,7 @@ export default function LearnPage({ navigate }) {
         </section>
 
         <section className="learn-section" id="glossary">
-          <LessonHeading eyebrow="08 · QUICK REFERENCE" title="Glossary & pre-trade checklist" />
+          <LessonHeading eyebrow="07 · QUICK REFERENCE" title="Glossary & pre-trade checklist" />
           <div className="learn-glossary">
             <p><b>Proximal:</b> zone boundary nearest current price in the detector's convention.</p>
             <p><b>Distal:</b> far zone boundary; used as the scanner's mechanical stop reference.</p>

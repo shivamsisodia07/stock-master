@@ -2,14 +2,18 @@ import React, { useEffect, useMemo, useState } from "react";
 import LoadingIndicator from "../../components/LoadingIndicator.jsx";
 import useAlerts from "../alerts/useAlerts.js";
 import useWatchlist from "../watchlist/useWatchlist.js";
-import { relativeTime } from "../../lib/format.js";
+import { money, relativeTime } from "../../lib/format.js";
 import WorkspaceLayout, {
   Breadcrumb,
 } from "../../components/WorkspaceLayout.jsx";
 import ZoneCard from "./ZoneCard.jsx";
-import ZoneTable from "./ZoneTable.jsx";
 import useMarketData from "./useMarketData.js";
-import { TIMEFRAMES, tradePlanFor, zonesMeetingFilters } from "./zones.js";
+import {
+  matchesMaxPrice,
+  TIMEFRAMES,
+  tradePlanFor,
+  zonesMeetingFilters,
+} from "./zones.js";
 
 const FILTERS = [
   ["all", "Nearby zones"],
@@ -34,8 +38,8 @@ const ZONE_SCORE_FILTERS = [5, 6, 7];
 const DEFAULT_SCANNER_SETTINGS = {
   filter: "all",
   timeframe: "monthly",
-  resultsView: "tiles",
   minScore: 5,
+  maxPrice: "",
   maxDistancePct: 10,
   minRiskReward: 1.5,
   zoneFreshness: "fresh",
@@ -45,8 +49,8 @@ const DEFAULT_SCANNER_SETTINGS = {
 const DEFAULT_SCANNER_PARAMS = {
   zone: DEFAULT_SCANNER_SETTINGS.filter,
   timeframe: DEFAULT_SCANNER_SETTINGS.timeframe,
-  view: DEFAULT_SCANNER_SETTINGS.resultsView,
   minScore: String(DEFAULT_SCANNER_SETTINGS.minScore),
+  maxPrice: DEFAULT_SCANNER_SETTINGS.maxPrice,
   maxDistance: String(DEFAULT_SCANNER_SETTINGS.maxDistancePct),
   minRewardRisk: String(DEFAULT_SCANNER_SETTINGS.minRiskReward),
   freshness: DEFAULT_SCANNER_SETTINGS.zoneFreshness,
@@ -58,7 +62,6 @@ function readScannerSettings() {
   const params = new URLSearchParams(window.location.search);
   const zoneType = params.get("zone");
   const timeframe = params.get("timeframe");
-  const resultsView = params.get("view");
   const minScore = Number(params.get("minScore"));
   const rawDistance = params.get("maxDistance");
   const distance = Number(rawDistance);
@@ -72,6 +75,12 @@ function readScannerSettings() {
         : DEFAULT_SCANNER_SETTINGS.minRiskReward;
   const zoneFreshness = params.get("freshness");
   const sort = params.get("sort");
+  const readPrice = (key) => {
+    const raw = params.get(key);
+    if (raw === null || raw.trim() === "") return "";
+    const price = Number(raw);
+    return Number.isFinite(price) && price >= 0 ? String(price) : "";
+  };
 
   return {
     filter: FILTERS.some(([value]) => value === zoneType)
@@ -80,12 +89,10 @@ function readScannerSettings() {
     timeframe: TIMEFRAMES.some(([value]) => value === timeframe)
       ? timeframe
       : DEFAULT_SCANNER_SETTINGS.timeframe,
-    resultsView: ["tiles", "table"].includes(resultsView)
-      ? resultsView
-      : DEFAULT_SCANNER_SETTINGS.resultsView,
     minScore: ZONE_SCORE_FILTERS.includes(minScore)
       ? minScore
       : DEFAULT_SCANNER_SETTINGS.minScore,
+    maxPrice: readPrice("maxPrice"),
     maxDistancePct:
       rawDistance === "any"
         ? Number.POSITIVE_INFINITY
@@ -112,8 +119,8 @@ export default function ScannerPage({ navigate }) {
   const {
     filter,
     timeframe,
-    resultsView,
     minScore,
+    maxPrice,
     maxDistancePct,
     minRiskReward,
     zoneFreshness,
@@ -126,11 +133,13 @@ export default function ScannerPage({ navigate }) {
   useEffect(() => {
     const url = new URL(window.location.href);
     const params = url.searchParams;
+    params.delete("minPrice");
+    params.delete("view");
     const values = {
       zone: settings.filter,
       timeframe: settings.timeframe,
-      view: settings.resultsView,
       minScore: String(settings.minScore),
+      maxPrice: settings.maxPrice,
       maxDistance: Number.isFinite(settings.maxDistancePct)
         ? String(settings.maxDistancePct)
         : "any",
@@ -161,6 +170,7 @@ export default function ScannerPage({ navigate }) {
   const alerts = useAlerts(stocks, true);
 
   const stocksWithTimeframeZones = stocks.filter((stock) => {
+    if (!matchesMaxPrice(stock, maxPrice)) return false;
     const zones = zonesMeetingFilters(stock, timeframe, {
       minScore,
       maxDistancePct,
@@ -202,7 +212,10 @@ export default function ScannerPage({ navigate }) {
       })
       .filter(({ stock }) => {
         const zones = getZones(stock);
-        if (!zones.demand && !zones.supply) return false;
+        if (
+          (!zones.demand && !zones.supply) ||
+          !matchesMaxPrice(stock, maxPrice)
+        ) return false;
         return (
           !query ||
           stock.symbol.toLowerCase().includes(query) ||
@@ -231,6 +244,7 @@ export default function ScannerPage({ navigate }) {
     filter,
     timeframe,
     minScore,
+    maxPrice,
     maxDistancePct,
     minRiskReward,
     zoneFreshness,
@@ -256,6 +270,7 @@ export default function ScannerPage({ navigate }) {
         freshness: zoneFreshness,
       }).supply,
   ).length;
+  const priceLabel = maxPrice === "" ? null : money(Number(maxPrice));
 
   return (
     <WorkspaceLayout
@@ -358,6 +373,18 @@ export default function ScannerPage({ navigate }) {
                 placeholder="Search stocks..."
                 value={search}
                 onChange={(event) => updateSetting("search", event.target.value)}
+              />
+            </label>
+            <label className="filter-control price-filter-control">
+              Max price
+              <input
+                type="number"
+                min="0"
+                step="any"
+                aria-label="Maximum current price"
+                placeholder="Any"
+                value={maxPrice}
+                onChange={(event) => updateSetting("maxPrice", event.target.value)}
               />
             </label>
             <label className="filter-control">
@@ -472,77 +499,37 @@ export default function ScannerPage({ navigate }) {
               ? `minimum reward/risk ${minRiskReward}R`
               : "any reward/risk"}{" "}
             · zone freshness {zoneFreshness === "all" ? "any" : zoneFreshness}.
+            {priceLabel && ` Max current price: ${priceLabel}.`}
           </p>
         </div>
         <div className="results-heading-actions">
           <span className="results-count">
             Quote refresh · {relativeTime(updatedAt)}
           </span>
-          <div
-            className="view-toggle"
-            role="group"
-            aria-label="Scanner results view"
-          >
-            <button
-              type="button"
-              className={resultsView === "table" ? "active" : ""}
-              aria-pressed={resultsView === "table"}
-              onClick={() => updateSetting("resultsView", "table")}
-            >
-              Table
-            </button>
-            <button
-              type="button"
-              className={resultsView === "tiles" ? "active" : ""}
-              aria-pressed={resultsView === "tiles"}
-              onClick={() => updateSetting("resultsView", "tiles")}
-            >
-              Tiles
-            </button>
-          </div>
         </div>
       </section>
-      {resultsView === "table" ? (
-        <ZoneTable
-          stocks={visibleStocks}
-          timeframe={timeframe}
-          filters={{
-            minScore,
-            maxDistancePct,
-            minRiskReward,
-            zoneType: filter,
-            freshness: zoneFreshness,
-          }}
-          navigate={navigate}
-          watched={watchlist.includes}
-          onWatchlist={watchlist.toggle}
-          onAlert={alerts.toggleRule}
-          hasAlert={alerts.hasRule}
-        />
-      ) : (
-        <section
-          className="results-grid grid grid-cols-1 gap-3 min-[561px]:max-[1200px]:grid-cols-2 min-[1201px]:grid-cols-3"
-          aria-live="polite"
-        >
-          {visibleStocks.map((stock) => (
-            <ZoneCard
-              key={stock.symbol}
-              stock={stock}
-              timeframe={timeframe}
-              minScore={minScore}
-              maxDistancePct={maxDistancePct}
-              minRiskReward={minRiskReward}
-              zoneType={filter}
-              zoneFreshness={zoneFreshness}
-              watched={watchlist.includes(stock.symbol)}
-              onWatchlist={watchlist.toggle}
-              onAlert={alerts.toggleRule}
-              hasAlert={alerts.hasRule}
-              navigate={navigate}
-            />
-          ))}
-        </section>
-      )}
+      <section
+        className="results-grid grid grid-cols-1 gap-3 min-[561px]:max-[1200px]:grid-cols-2 min-[1201px]:grid-cols-3"
+        aria-live="polite"
+      >
+        {visibleStocks.map((stock) => (
+          <ZoneCard
+            key={stock.symbol}
+            stock={stock}
+            timeframe={timeframe}
+            minScore={minScore}
+            maxDistancePct={maxDistancePct}
+            minRiskReward={minRiskReward}
+            zoneType={filter}
+            zoneFreshness={zoneFreshness}
+            watched={watchlist.includes(stock.symbol)}
+            onWatchlist={watchlist.toggle}
+            onAlert={alerts.toggleRule}
+            hasAlert={alerts.hasRule}
+            navigate={navigate}
+          />
+        ))}
+      </section>
       {!visibleStocks.length && (
         <section className="empty-state">
           <div className="empty-icon">⌕</div>

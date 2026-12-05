@@ -549,6 +549,20 @@ h1 span {
   font: 10px var(--sans);
   outline: 0;
 }
+.price-filter-control input {
+  width: 82px;
+  height: 31px;
+  padding: 0 7px;
+  border: 1px solid #2b374d;
+  border-radius: 5px;
+  outline: 0;
+  background: #131c2d;
+  color: #aebbd0;
+  font: 10px var(--mono);
+}
+.price-filter-control input:focus {
+  border-color: var(--green);
+}
 .results-heading {
   display: flex;
   align-items: flex-end;
@@ -1103,6 +1117,9 @@ h1 span {
   }
   .filter-control select {
     max-width: 100px;
+  }
+  .price-filter-control input {
+    width: 72px;
   }
 }
 .page-footer {
@@ -3996,6 +4013,7 @@ h1 span {
 }
 :root[data-theme="light"] .toolbar select,
 :root[data-theme="light"] .filter-control select,
+:root[data-theme="light"] .price-filter-control input,
 :root[data-theme="light"] .sidebar-setting-controls select,
 :root[data-theme="light"] .search-box,
 :root[data-theme="light"] .header-search-box,
@@ -5679,7 +5697,7 @@ body {
 }
 @media (max-width: 560px) {
   .header-profile-menu {
-    right: -44px;
+    right: 0;
   }
 }
 .mtf-page {
