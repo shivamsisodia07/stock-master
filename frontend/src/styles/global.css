@@ -2609,6 +2609,15 @@ h1 span {
   border-color: #695633;
   padding: 2px 8px;
 }
+.stock-detail-actions .watch-button {
+  min-width: 100px;
+  height: 38px;
+  padding: 0 12px;
+  font: 600 11px var(--sans);
+}
+.stock-detail-actions .watch-button.watch-active {
+  padding: 0 12px;
+}
 .zone-card {
   cursor: default;
 }
@@ -3149,6 +3158,9 @@ h1 span {
 .alert-dot.supply {
   background: var(--red);
 }
+.alert-dot.price {
+  background: var(--amber);
+}
 .alert-list-row > div {
   display: flex;
   flex: 1;
@@ -3344,6 +3356,7 @@ h1 span {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  margin-bottom: 12px;
 }
 .alerts-section-heading h2 {
   margin: 0 0 5px;
@@ -4017,7 +4030,10 @@ h1 span {
 :root[data-theme="light"] .sidebar-setting-controls select,
 :root[data-theme="light"] .search-box,
 :root[data-theme="light"] .header-search-box,
-:root[data-theme="light"] .sidebar-setting-controls input[type="color"] {
+:root[data-theme="light"] .sidebar-setting-controls input[type="color"],
+:root[data-theme="light"] .price-alert-form select,
+:root[data-theme="light"] .price-alert-form input,
+:root[data-theme="light"] .price-alert-form textarea {
   border-color: #cbd5e2;
   background: #fff;
   color: #29374d;
@@ -5005,6 +5021,41 @@ h1 span {
   grid-template-columns: 1fr;
   max-width: 520px;
 }
+.price-alert-form {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: end;
+  gap: 10px;
+  margin-top: 12px;
+}
+.price-alert-form .filter-control {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  white-space: normal;
+}
+.price-alert-form select,
+.price-alert-form input,
+.price-alert-form textarea {
+  width: 100%;
+  min-width: 0;
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 8px 9px;
+  font: 10px var(--sans);
+}
+.price-alert-form textarea {
+  resize: vertical;
+}
+.price-alert-form .price-alert-note {
+  grid-column: span 2;
+}
+.price-alert-form .primary-button {
+  justify-self: start;
+}
 .alert-channel-card {
   display: grid;
   gap: 7px;
@@ -5025,6 +5076,120 @@ h1 span {
 }
 .alert-channel-card > span { color: var(--muted); font-size: 9px; }
 .alerts-delivery-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.telegram-settings-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.telegram-summary-status {
+  color: var(--muted);
+  font-size: 10px;
+}
+.telegram-summary-status.is-connected { color: var(--green); }
+.telegram-settings-content {
+  display: grid;
+  gap: 12px;
+  max-width: 520px;
+  margin-top: 12px;
+}
+.telegram-enable-setting {
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  color: var(--text);
+  font-size: 11px;
+}
+.telegram-enable-setting input { margin-top: 2px; }
+.telegram-enable-setting span { display: grid; gap: 3px; }
+.telegram-enable-setting small,
+.telegram-saved-chat small {
+  color: var(--muted);
+  font-size: 9px;
+}
+.telegram-chat-field {
+  display: grid;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 10px;
+}
+.telegram-chat-field input {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--bg);
+  color: var(--text);
+  padding: 8px 9px;
+  font: 10px var(--sans);
+}
+.telegram-saved-chat {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.telegram-saved-chat > div { display: grid; gap: 3px; min-width: 0; }
+.telegram-saved-chat > div > span {
+  color: var(--muted);
+  font-size: 9px;
+}
+.telegram-saved-chat > div > strong,
+.telegram-saved-chat > div > small { overflow-wrap: anywhere; }
+.telegram-alert-requirement {
+  margin: 8px 0 0;
+  color: var(--amber);
+  font-size: 10px;
+}
+.telegram-connection-status {
+  display: grid;
+  gap: 3px;
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.telegram-connection-status.is-connected strong { color: var(--green); }
+.telegram-connection-status span { overflow-wrap: anywhere; }
+.chart-zone-alert-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 8px;
+  margin-top: 10px;
+}
+.chart-zone-alert-timeframe {
+  display: grid;
+  align-content: start;
+  gap: 7px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg);
+}
+.chart-zone-alert-timeframe > strong {
+  color: var(--muted);
+  font: 700 9px var(--mono);
+  text-transform: uppercase;
+}
+.chart-zone-alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--text);
+  font-size: 10px;
+  text-transform: capitalize;
+}
+.chart-zone-alert-empty {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 10px;
+}
 .home-market-heatmap {
   margin: 24px 0;
   display: grid;
@@ -5075,6 +5240,8 @@ h1 span {
   .chart-trend-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .alerts-delivery-grid { grid-template-columns: 1fr; }
   .alerts-delivery-actions { align-items: stretch; flex-direction: column; }
+  .price-alert-form { grid-template-columns: 1fr; }
+  .price-alert-form .price-alert-note { grid-column: auto; }
 }
 .chart-interaction-bar {
   align-items: flex-start;
@@ -6034,4 +6201,10 @@ body {
   .mtf-sizing-results { grid-template-columns: 1fr; }
   .mtf-sizing-results > div { padding: 10px 0; }
   .mtf-sizing-results > div + div { border-top: 1px solid var(--line); border-left: 0; }
+}
+
+
+.secondary-button.is-open{
+  border-color: var(--green);
+  background: color-mix(in srgb, var(--green), var(--panel) 91%);
 }

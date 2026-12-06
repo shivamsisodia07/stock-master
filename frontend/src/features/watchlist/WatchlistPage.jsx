@@ -99,6 +99,7 @@ export default function WatchlistPage({ navigate }) {
             onWatchlist={watchlist.toggle}
             onAlert={alerts.toggleRule}
             hasAlert={alerts.hasRule}
+            telegramReady={alerts.telegramReady}
             navigate={navigate}
           />
         ))}

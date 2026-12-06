@@ -10,7 +10,7 @@ const SCORE_COMPONENTS = [
   ["base_candles", "Base length", (points) => points === 2 ? "1–3 candles" : points === 1 ? "4–5 candles" : "No base or 6+ candles"],
 ];
 
-export default function ZoneCard({ stock, timeframe, minScore, maxDistancePct, minRiskReward, zoneType, zoneFreshness, watched, onWatchlist, onAlert, hasAlert, navigate }) {
+export default function ZoneCard({ stock, timeframe, minScore, maxDistancePct, minRiskReward, zoneType, zoneFreshness, watched, onWatchlist, onAlert, hasAlert, telegramReady, navigate }) {
   const zones = zonesMeetingFilters(stock, timeframe, { minScore, maxDistancePct, minRiskReward, zoneType, freshness: zoneFreshness });
   const primaryZone = [zones.demand, zones.supply]
     .filter(Boolean)
@@ -45,7 +45,7 @@ export default function ZoneCard({ stock, timeframe, minScore, maxDistancePct, m
         <span>ZONE ALERTS</span>
         {[zones.demand, zones.supply].filter(Boolean).map((zone) => {
           const active = hasAlert(stock, zone);
-          return <button className={`table-alert ${active ? "alert-active" : ""}`} type="button" key={zone.id || zone.type} aria-pressed={active} aria-label={`${active ? "Remove" : "Add"} ${zone.type} alert for ${stock.symbol}`} onClick={() => onAlert(stock, zone)}>{active ? `${zone.type} alert on` : `Alert ${zone.type}`}</button>;
+          return <button className={`table-alert ${active ? "alert-active" : ""}`} type="button" key={zone.id || zone.type} aria-pressed={active} aria-label={`${active ? "Remove" : telegramReady ? "Add" : "Enable Telegram for"} ${zone.type} alert for ${stock.symbol}`} onClick={() => active ? onAlert(stock, zone) : telegramReady ? onAlert(stock, zone) : navigate("/alerts")}>{active ? `${zone.type} alert on` : telegramReady ? `Alert ${zone.type}` : "Enable Telegram"}</button>;
         })}
       </div>
       {primaryZone && <details className="zone-more-info">

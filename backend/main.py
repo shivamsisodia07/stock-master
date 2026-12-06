@@ -198,7 +198,19 @@ async def deliver_alert(request: AlertDeliveryRequest) -> dict:
             raise RuntimeError(response_data.get("description", f"Telegram HTTP {error.code}")) from error
         if not response_data.get("ok"):
             raise RuntimeError(response_data.get("description", "Telegram rejected the alert"))
-        return {"delivered": ["telegram"]}
+        telegram_result = response_data.get("result") or {}
+        telegram_chat = telegram_result.get("chat") or {}
+        chat_name = (
+            telegram_chat.get("title")
+            or telegram_chat.get("first_name")
+            or telegram_chat.get("username")
+            or ""
+        )
+        return {
+            "delivered": ["telegram"],
+            "chat_id": str(telegram_chat.get("id", chat_id)),
+            "chat_name": chat_name,
+        }
     except Exception as error:
         raise HTTPException(status_code=502, detail=f"Telegram: {error}") from error
 

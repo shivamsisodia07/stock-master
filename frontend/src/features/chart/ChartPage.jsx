@@ -376,6 +376,37 @@ export default function ChartPage({ navigate, symbol, timeframe = "monthly" }) {
           </div>
         </section>
 
+        <section className="alerts-delivery-panel chart-zone-alerts" aria-labelledby="chart-zone-alerts-title">
+          <div className="chart-page-section-heading">
+            <div><h2 id="chart-zone-alerts-title">Zone alerts</h2><p>Get notified when a refreshed quote enters one of the zones shown on this chart.</p></div>
+          </div>
+          <div className="chart-zone-alert-grid">
+            {Object.entries(stockZones).map(([zoneTimeframe, zones]) => {
+              const eligibleZones = zones.filter((zone) => zone.type === "demand" || zone.type === "supply");
+              if (!eligibleZones.length) return null;
+              return (
+                <article className="chart-zone-alert-timeframe" key={zoneTimeframe}>
+                  <strong>{TIMEFRAME_LABELS[zoneTimeframe] || zoneTimeframe}</strong>
+                  {eligibleZones.map((zone) => {
+                    const active = alerts.hasRule(chartStock, zone);
+                    return (
+                      <div className="chart-zone-alert-row" key={`${zone.type}:${zone.formed_at}`}>
+                        <span>{zone.type} · {zone.score}/7</span>
+                        <button className={`table-alert ${active ? "alert-active" : ""}`} type="button" aria-pressed={active} onClick={() => active ? alerts.toggleRule(chartStock, zone) : alerts.telegramReady ? alerts.toggleRule(chartStock, zone) : navigate("/alerts")}>
+                          {active ? "Alert on" : alerts.telegramReady ? "Add alert" : "Enable Telegram"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </article>
+              );
+            })}
+          </div>
+          {!Object.values(stockZones).some((zones) => zones.some((zone) => zone.type === "demand" || zone.type === "supply")) && (
+            <p className="chart-zone-alert-empty">No qualifying zones are available at the selected minimum score.</p>
+          )}
+        </section>
+
         <section className="chart-notes chart-page-notes" aria-labelledby="chart-notes-title">
           <div className="chart-notes-heading">
             <div><h3 id="chart-notes-title">Chart notes</h3><p>Private notes saved in this browser for {chartSymbol.toUpperCase()}.</p></div>

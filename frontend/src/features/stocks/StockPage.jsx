@@ -135,7 +135,7 @@ export default function StockPage({ navigate, symbol }) {
                       <div className="stock-trade-type">
                         <strong>{type} setup</strong>
                         <span>{zone.pattern} · {zone.freshness} · {zone.score}/7</span>
-                        <button className={`table-alert stock-trade-alert ${alerts.hasRule(stock, zone) ? "alert-active" : ""}`} type="button" aria-pressed={alerts.hasRule(stock, zone)} onClick={() => alerts.toggleRule(stock, zone)}>{alerts.hasRule(stock, zone) ? "Alert on" : "Add alert"}</button>
+                        <button className={`table-alert stock-trade-alert ${alerts.hasRule(stock, zone) ? "alert-active" : ""}`} type="button" aria-pressed={alerts.hasRule(stock, zone)} onClick={() => alerts.hasRule(stock, zone) ? alerts.toggleRule(stock, zone) : alerts.telegramReady ? alerts.toggleRule(stock, zone) : navigate("/alerts")}>{alerts.hasRule(stock, zone) ? "Alert on" : alerts.telegramReady ? "Add alert" : "Enable Telegram"}</button>
                       </div>
                       <dl><div><dt>Entry</dt><dd>{money(plan.entry)}</dd></div><div><dt>Stop</dt><dd>{money(plan.stop)}</dd></div><div><dt>Target</dt><dd>{money(plan.target)}</dd></div><div><dt>Reward / risk</dt><dd>{plan.riskReward.toFixed(1)}R</dd></div></dl>
                     </div>
