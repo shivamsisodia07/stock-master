@@ -1,0 +1,9 @@
+# One NSE symbol per line. The Dhan security ID is looked up automatically.
+# If a symbol isn't found, add its ID yourself like this:  TECHM:13538
+# (the ID is the number in the chart URL: symbol=NSEE13538:TECHM)
+
+TECHM:13538
+INFY
+TCS
+HCLTECH
+WIPRO
