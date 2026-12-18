@@ -317,6 +317,15 @@ async def latest_dhan_chart_scan(
         raise HTTPException(status_code=503, detail="Saved chart-zone results are unavailable.") from error
 
 
+@app.get("/api/chart-zones/local")
+async def latest_local_dhan_chart_scan() -> dict:
+    try:
+        return await asyncio.to_thread(get_latest_chart_scan)
+    except (OSError, ValueError) as error:
+        logger.exception("Unable to read the local Dhan chart-zone report.")
+        raise HTTPException(status_code=503, detail="Local chart-zone results are unavailable.") from error
+
+
 @app.get("/api/scan")
 @app.get("/api/income-trades/scan")
 async def income_trade_scan(mode: str = Query(default="MIT"), symbol: str | None = None) -> dict:

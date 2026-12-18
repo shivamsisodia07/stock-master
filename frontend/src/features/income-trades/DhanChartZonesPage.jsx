@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from "react";
 import LoadingIndicator from "../../components/LoadingIndicator.jsx";
 import WorkspaceLayout, { Breadcrumb } from "../../components/WorkspaceLayout.jsx";
-import { getLatestDhanChartZones } from "../../lib/api.js";
+import { getLatestDhanChartZones, getLocalDhanChartZones } from "../../lib/api.js";
+import { useCloudSync } from "../../lib/firebaseSync.jsx";
 import useAlerts from "../alerts/useAlerts.js";
 import useWatchlist from "../watchlist/useWatchlist.js";
 import { selectChartZoneRows } from "./chartZoneView.js";
@@ -58,6 +59,8 @@ function formatTimestamp(value) {
 export default function DhanChartZonesPage({ navigate }) {
   const watchlist = useWatchlist();
   const alerts = useAlerts([], false);
+  const { configured } = useCloudSync();
+  const getChartZones = configured ? getLatestDhanChartZones : getLocalDhanChartZones;
   const [snapshot, setSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -72,7 +75,7 @@ export default function DhanChartZonesPage({ navigate }) {
 
     async function initialize() {
       try {
-        const latest = await getLatestDhanChartZones();
+        const latest = await getChartZones();
         if (active) {
           setSnapshot(latest);
           setError("");
@@ -89,7 +92,7 @@ export default function DhanChartZonesPage({ navigate }) {
       if (!active) return;
       controller?.abort();
       controller = new AbortController();
-      getLatestDhanChartZones(controller.signal)
+      getChartZones(controller.signal)
         .then((latest) => {
           if (active) {
             setSnapshot(latest);
@@ -108,7 +111,7 @@ export default function DhanChartZonesPage({ navigate }) {
       window.clearInterval(timer);
       controller?.abort();
     };
-  }, []);
+  }, [getChartZones]);
 
   const results = snapshot?.results || [];
   const visibleRows = useMemo(() => {

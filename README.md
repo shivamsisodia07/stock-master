@@ -56,6 +56,8 @@ VITE_FIREBASE_PROJECT_ID=your-project-id
 VITE_FIREBASE_APP_ID=your-firebase-app-id
 ```
 
+If Firebase is not configured, the app provides local-only access to Home, Learn, and Trade Setups. The Trade Setups page reads the local chart report; Google sync and the other signed-in workspace pages remain unavailable until Firebase is configured.
+
 In Firebase Authentication, add the app's local and deployed domains to the authorized domains list. Configure Firestore rules so a signed-in user can read and write only their own sync documents:
 
 ```text

@@ -8,6 +8,7 @@ export const API_ROUTES = {
   INCOME_TRADE_MODES: "/api/income-trades/modes",
   INCOME_TRADE_LATEST: "/api/income-trades/latest",
   DHAN_CHART_ZONES_LATEST: "/api/chart-zones/latest",
+  DHAN_CHART_ZONES_LOCAL: "/api/chart-zones/local",
   INCOME_TRADE_SCAN: (mode, symbol) => `/api/income-trades/scan?mode=${encodeURIComponent(mode)}${symbol ? `&symbol=${encodeURIComponent(symbol)}` : ""}`,
   MULTI_TIMEFRAME_SCAN: (mode) => `/api/scan?mode=${encodeURIComponent(mode)}`,
   TRADES: "/api/trades",

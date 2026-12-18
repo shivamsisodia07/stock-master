@@ -172,6 +172,7 @@ export default function WorkspaceLayout({
   const profileMenuRef = useRef(null);
   const {
     user,
+    configured,
     syncStatus,
     syncError,
     mongoSyncStatus,
@@ -285,8 +286,8 @@ export default function WorkspaceLayout({
                     {user?.photoURL && <img src={user.photoURL} alt="" referrerPolicy="no-referrer" onError={(event) => { event.currentTarget.hidden = true; }} />}
                   </span>
                   <div>
-                    <strong>{user?.displayName || (user ? "Google account" : "Guest profile")}</strong>
-                    <small>{user?.email || "Sign in to sync across devices"}</small>
+                    <strong>{user?.displayName || (user ? "Google account" : configured ? "Guest profile" : "Local-only profile")}</strong>
+                    <small>{user?.email || (configured ? "Sign in to sync across devices" : "Using local data; Google sync is not configured")}</small>
                   </div>
                 </div>
                 {/* {user && (
@@ -303,9 +304,11 @@ export default function WorkspaceLayout({
                 <button className="header-profile-menu-action" type="button" onClick={() => setTheme(theme === "dark" ? "light" : "dark")}>
                   <span>Appearance</span><strong>{theme === "dark" ? "Dark" : "Light"} theme</strong>
                 </button>
-                <button className="header-profile-menu-action account-action" type="button" onClick={handleAccountAction}>
-                  {user ? "Sign out" : "Continue with Google"}
-                </button>
+                {configured && (
+                  <button className="header-profile-menu-action account-action" type="button" onClick={handleAccountAction}>
+                    {user ? "Sign out" : "Continue with Google"}
+                  </button>
+                )}
               </div>
             )}
           </div>
@@ -325,9 +328,6 @@ export default function WorkspaceLayout({
           <a href={appRoutePath("/trade-tracker")} title="Trade Tracker" className={`nav-item ${view === "trade-tracker" ? "active" : ""}`} aria-current={view === "trade-tracker" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/trade-tracker")}>
             <span className="nav-icon">↗</span> Trade Tracker
           </a>
-          <a href={appRoutePath("/multi-timeframe-setups")} title="Multi-Timeframe Trade Setups" className={`nav-item ${view === "trade-setups" ? "active" : ""}`} aria-current={view === "trade-setups" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/multi-timeframe-setups")}>
-            <span className="nav-icon">▦</span> Trade Setups
-          </a>
           <a href={appRoutePath("/watchlist")} title="Watchlist" className={`nav-item ${view === "watchlist" ? "active" : ""}`} aria-current={view === "watchlist" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/watchlist")}>
             <span className="nav-icon">☆</span> Watchlist <span className="nav-count">{watchlistCount}</span>
           </a>
@@ -335,6 +335,11 @@ export default function WorkspaceLayout({
             <span className="nav-icon">◉</span> Alerts <span className="nav-count">{alertCount}</span>
           </a>
         </>}
+        {(user || !configured) && (
+          <a href={appRoutePath("/multi-timeframe-setups")} title="Trade Setups" className={`nav-item ${view === "trade-setups" ? "active" : ""}`} aria-current={view === "trade-setups" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/multi-timeframe-setups")}>
+            <span className="nav-icon">▦</span> Trade Setups
+          </a>
+        )}
         <a href={appRoutePath("/learn")} title="Learn" className={`nav-item ${view === "learn" ? "active" : ""}`} aria-current={view === "learn" ? "page" : undefined} onClick={(event) => followRoute(event, navigate, "/learn")}>
           <span className="nav-icon">⌁</span> Learn
         </a>

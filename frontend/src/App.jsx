@@ -25,19 +25,21 @@ const ROUTES = {
 
 function AppContent() {
   const { pathname, navigate } = useAppRouter();
-  const { user, authReady } = useCloudSync();
+  const { user, authReady, configured } = useCloudSync();
   const stockRoute = pathname.match(/^\/stocks\/([^/]+)$/);
   const chartRoute = pathname.match(/^\/charts\/([^/]+)(?:\/(daily|weekly|monthly|quarterly|15m|60m|75m))?$/);
   const Page = chartRoute ? ChartPage : stockRoute ? StockPage : ROUTES[pathname];
-  const pageRequiresLogin = pathname !== "/" && pathname !== "/learn";
+  const localChartPage = !configured && pathname === "/multi-timeframe-setups";
+  const pageRequiresLogin = pathname !== "/" && pathname !== "/learn" && !localChartPage;
   const accessDenied = pageRequiresLogin && (!authReady || !user);
   const navigateWithAccess = useCallback((path, replace = false) => {
-    if (!user && path !== "/" && path !== "/learn") {
+    const localPageAllowed = !configured && ["/", "/learn", "/multi-timeframe-setups"].includes(path);
+    if (!user && !localPageAllowed) {
       navigate("/", true);
       return;
     }
     navigate(path, replace);
-  }, [navigate, user]);
+  }, [navigate, user, configured]);
 
   useEffect(() => {
     if (!Page || (authReady && !user && pageRequiresLogin)) navigate("/", true);
