@@ -62,6 +62,10 @@ export function getLatestIncomeTradeScan(signal) {
   return request(API_ROUTES.INCOME_TRADE_LATEST, signal);
 }
 
+export function getLatestDhanChartZones(signal) {
+  return request(API_ROUTES.DHAN_CHART_ZONES_LATEST, signal, {}, true);
+}
+
 export function scanIncomeTrades(mode, symbol, signal) {
   return request(API_ROUTES.INCOME_TRADE_SCAN(mode, symbol), signal);
 }

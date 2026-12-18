@@ -3,7 +3,6 @@ import logging
 import os
 import urllib.parse
 import urllib.request
-from contextlib import asynccontextmanager
 from urllib.error import HTTPError
 import json
 from pathlib import Path
@@ -27,7 +26,7 @@ from backend.services.market_data import (
 )
 from backend.services.tradesetup import SETUPS, analyze_symbol, scan_nifty100
 from backend.services.trade_scan_store import get_latest_trade_scan
-from backend.jobs.nightly_trade_scan import nightly_trade_scan_loop
+from backend.services.dhan_chart_scan import get_latest_chart_scan
 from backend.services.firebase_auth import require_firebase_user
 from backend.services.mongo_user_data import (
     MongoDBNotConfigured,
@@ -47,21 +46,7 @@ FRONTEND_DIRECTORY = Path(__file__).resolve().parent / "static"
 TRADE_SETUP_DOCUMENT = Path(__file__).resolve().parent / "docs" / "trade_setup.md"
 
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    task = asyncio.create_task(nightly_trade_scan_loop(), name="nightly-trade-scan")
-    app.state.nightly_trade_scan_task = task
-    try:
-        yield
-    finally:
-        task.cancel()
-        try:
-            await task
-        except asyncio.CancelledError:
-            pass
-
-
-app = FastAPI(title="swingTrader Market Data API", version="2.0.0", lifespan=lifespan)
+app = FastAPI(title="swingTrader Market Data API", version="2.0.0")
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[
@@ -319,6 +304,17 @@ async def latest_income_trade_scan() -> dict:
     except PyMongoError as error:
         logger.exception("Unable to read the saved trade setup snapshot.")
         raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
+
+
+@app.get("/api/chart-zones/latest")
+async def latest_dhan_chart_scan(
+    user_id: str = Depends(require_firebase_user),
+) -> dict:
+    try:
+        return await asyncio.to_thread(get_latest_chart_scan)
+    except (OSError, ValueError) as error:
+        logger.exception("Unable to read the latest Dhan chart-zone scan.")
+        raise HTTPException(status_code=503, detail="Saved chart-zone results are unavailable.") from error
 
 
 @app.get("/api/scan")

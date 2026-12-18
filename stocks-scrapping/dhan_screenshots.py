@@ -4,7 +4,8 @@ Dhan chart screenshotter
 Opens the Dhan chart for every stock in stocks.txt, takes a screenshot,
 and saves it as screenshots/<SYMBOL>.png (overwritten on every run, so the
 folder always holds the latest charts). Dated copies are also kept in
-archive/<YYYY-MM-DD>/ unless KEEP_HISTORY is False.
+archive/<YYYY-MM-DD>/ for the current and previous market day unless
+KEEP_HISTORY is False.
 
 First-time setup (one time only):
     pip install playwright
@@ -21,8 +22,10 @@ import csv
 import datetime
 import io
 import json
+import os
 import shutil
 import sys
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -31,12 +34,12 @@ from playwright.sync_api import sync_playwright, TimeoutError as PWTimeout
 # ----------------------------- settings ---------------------------------
 BASE = Path(__file__).resolve().parent
 STOCKS_FILE = BASE / "stocks.txt"
-OUT_DIR = BASE / "screenshots"          # latest screenshot per stock
+OUT_DIR = Path(os.environ.get("SWINGTRADER_SCREENSHOTS_DIR", BASE / "screenshots"))
 ARCHIVE_DIR = BASE / "archive"          # dated history
-PROFILE_DIR = BASE / "browser_profile"  # keeps your Dhan login + chart layout
+PROFILE_DIR = Path(os.environ.get("SWINGTRADER_BROWSER_PROFILE", BASE / "browser_profile"))
 ID_CACHE = BASE / "security_ids.json"   # symbol -> Dhan security ID
 
-KEEP_HISTORY = True        # also save a dated copy of each screenshot
+KEEP_HISTORY = os.environ.get("SWINGTRADER_KEEP_HISTORY", "1") != "0"
 WAIT_SECONDS = 8           # extra time for the chart to finish drawing
 VIEWPORT = {"width": 1920, "height": 1080}
 
@@ -45,8 +48,44 @@ SCRIP_MASTER = "https://images.dhan.co/api-data/api-scrip-master.csv"
 # ------------------------------------------------------------------------
 
 
+def _prune_archive(today=None):
+    today = today or datetime.date.today()
+    if not ARCHIVE_DIR.is_dir():
+        return
+
+    dated_directories = []
+    for path in ARCHIVE_DIR.iterdir():
+        if not path.is_dir() or path.is_symlink():
+            continue
+        try:
+            archive_date = datetime.date.fromisoformat(path.name)
+        except ValueError:
+            continue
+        if archive_date.isoformat() == path.name:
+            dated_directories.append((archive_date, path))
+
+    previous_date = max(
+        (archive_date for archive_date, _ in dated_directories if archive_date < today),
+        default=None,
+    )
+    retained_dates = {today}
+    if previous_date is not None:
+        retained_dates.add(previous_date)
+
+    for archive_date, path in dated_directories:
+        if archive_date not in retained_dates:
+            shutil.rmtree(path)
+
+
 def read_stocks():
     """stocks.txt lines: 'TECHM' or 'TECHM:13538' (symbol:securityID). # = comment."""
+    configured_symbols = os.environ.get("SWINGTRADER_SYMBOLS", "").strip()
+    if configured_symbols:
+        return [
+            (symbol.strip().upper(), None)
+            for symbol in configured_symbols.split(",")
+            if symbol.strip()
+        ]
     if not STOCKS_FILE.exists():
         sys.exit(f"Missing {STOCKS_FILE}. Create it with one NSE symbol per line.")
     stocks = []
@@ -130,7 +169,7 @@ def login_mode(stocks):
     with sync_playwright() as p:
         ctx = open_browser(p, headless=False)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
-        page.goto(CHART_URL.format(sid=sid, sym=sym))
+        page.goto(CHART_URL.format(sid=sid, sym=urllib.parse.quote(sym, safe="")))
         print("\nA browser window has opened.")
         print(" 1. Log in to Dhan if asked.")
         print(" 2. Set the chart the way you want it (timeframe, indicators, zones).")
@@ -141,7 +180,7 @@ def login_mode(stocks):
 
 
 def capture(page, sym, sid, today):
-    url = CHART_URL.format(sid=sid, sym=sym)
+    url = CHART_URL.format(sid=sid, sym=urllib.parse.quote(sym, safe=""))
     page.goto(url, wait_until="domcontentloaded", timeout=60_000)
     try:
         page.wait_for_load_state("networkidle", timeout=20_000)
@@ -161,12 +200,15 @@ def capture(page, sym, sid, today):
         day_dir = ARCHIVE_DIR / today
         day_dir.mkdir(parents=True, exist_ok=True)
         shutil.copy2(out, day_dir / f"{sym}.png")
+        _prune_archive(datetime.date.fromisoformat(today))
     return out
 
 
 def run(stocks, headless):
-    OUT_DIR.mkdir(exist_ok=True)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     today = datetime.date.today().isoformat()
+    if KEEP_HISTORY:
+        _prune_archive(datetime.date.fromisoformat(today))
     ok, failed = 0, []
 
     with sync_playwright() as p:
@@ -190,6 +232,7 @@ def run(stocks, headless):
 
     print(f"\nDone {datetime.datetime.now():%Y-%m-%d %H:%M}: {ok} saved, {len(failed)} failed"
           + (f" ({', '.join(failed)})" if failed else ""))
+    return failed
 
 
 def main():
@@ -198,14 +241,19 @@ def main():
     ap.add_argument("--show", action="store_true", help="show the browser while capturing")
     args = ap.parse_args()
 
-    stocks = resolve(read_stocks())
+    requested_stocks = read_stocks()
+    stocks = resolve(requested_stocks)
     if not stocks:
         sys.exit("No stocks to process.")
+    if len(stocks) != len(requested_stocks):
+        sys.exit("One or more stocks have no Dhan security ID; refusing to scan an incomplete universe.")
 
     if args.login:
         login_mode(stocks)
     else:
-        run(stocks, headless=not args.show)
+        failed = run(stocks, headless=not args.show)
+        if failed:
+            sys.exit(f"Screenshot capture failed for {len(failed)} stock(s).")
 
 
 if __name__ == "__main__":

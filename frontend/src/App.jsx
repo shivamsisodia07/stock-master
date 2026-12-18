@@ -7,7 +7,7 @@ import StockPage from "./features/stocks/StockPage.jsx";
 import WatchlistPage from "./features/watchlist/WatchlistPage.jsx";
 import TradeJournalPage from "./features/trade-journal/TradeJournalPage.jsx";
 import TradeTrackerPage from "./features/trade-tracker/TradeTrackerPage.jsx";
-import MultiTimeframeTradeSetups from "./features/income-trades/MultiTimeframeTradeSetups.jsx";
+import DhanChartZonesPage from "./features/income-trades/DhanChartZonesPage.jsx";
 import ChartPage from "./features/chart/ChartPage.jsx";
 import useAppRouter from "./lib/useAppRouter.js";
 import { AuthProvider, useCloudSync } from "./lib/firebaseSync.jsx";
@@ -20,7 +20,7 @@ const ROUTES = {
   "/alerts": AlertsPage,
   "/journal": TradeJournalPage,
   "/trade-tracker": TradeTrackerPage,
-  "/multi-timeframe-setups": MultiTimeframeTradeSetups,
+  "/multi-timeframe-setups": DhanChartZonesPage,
 };
 
 function AppContent() {
