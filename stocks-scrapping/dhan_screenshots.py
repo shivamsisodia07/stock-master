@@ -176,7 +176,9 @@ def login_mode(stocks):
         print("    These settings are remembered for every stock screenshot.")
         input("\nPress Enter here when you're done... ")
         ctx.close()
-    print("Login setup complete. Rerun your command without --login to capture screenshots.")
+    print("Login setup complete. Stock screenshots will now use your saved chart settings.")
+    print(f"Browser profile saved in {PROFILE_DIR.resolve()}. Keep it safe!")
+    print("Stock Scanner started successfully.")
 
 
 def capture(page, sym, sid, today):

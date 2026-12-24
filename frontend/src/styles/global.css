@@ -6159,6 +6159,7 @@ body {
   background: var(--panel2);
 }
 .dhan-card-zone.demand { border-top: 2px solid var(--green); }
+.dhan-card-zone.supply { border-top: 2px solid var(--red); }
 .dhan-card-zone-heading { align-items: flex-start; }
 .dhan-card-zone-heading > strong {
   color: var(--text);

@@ -11,6 +11,7 @@ class MongoDBNotConfigured(RuntimeError):
 
 _client: MongoClient | None = None
 _client_lock = threading.Lock()
+_SERVER_SELECTION_TIMEOUT_MS = 30_000
 
 
 def _mongo_database():
@@ -24,7 +25,10 @@ def _mongo_database():
 
     with _client_lock:
         if _client is None:
-            _client = MongoClient(connection_string, serverSelectionTimeoutMS=5000)
+            _client = MongoClient(
+                connection_string,
+                serverSelectionTimeoutMS=_SERVER_SELECTION_TIMEOUT_MS,
+            )
     return _client[database_name]
 
 

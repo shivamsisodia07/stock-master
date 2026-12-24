@@ -29,6 +29,93 @@ SCREENSHOTTER_SPEC.loader.exec_module(dhan_screenshots)
 
 
 class DhanChartScanTests(unittest.TestCase):
+    def test_price_parser_preserves_integer_and_decimal_prices(self):
+        self.assertEqual(zone_scanner.parse_price("925"), 925.0)
+        self.assertEqual(zone_scanner.parse_price("925.0"), 925.0)
+        self.assertEqual(zone_scanner.parse_price("1,234.50"), 1234.5)
+
+    def test_axis_price_labels_split_touching_zones_and_preserve_timeframes(self):
+        image = Image.new("RGB", (400, 300), "white")
+        draw = ImageDraw.Draw(image)
+        draw.rectangle((12, 100, 390, 139), fill=(220, 240, 220))
+        draw.rectangle((12, 150, 390, 169), fill=(245, 220, 220))
+        axis_labels = [
+            {"price": 200.0, "y": 100, "kind": "demand"},
+            {"price": 180.0, "y": 120, "kind": "demand"},
+            {"price": 161.0, "y": 139, "kind": "demand"},
+            {"price": 131.0, "y": 169, "kind": "supply"},
+        ]
+
+        with patch.object(
+            zone_scanner,
+            "read_zone_timeframe",
+            side_effect=["Month", "Week", None],
+        ):
+            zones = zone_scanner.find_zone_bands(
+                image,
+                slope=-1,
+                intercept=300,
+                axis_labels=axis_labels,
+                executable="tesseract",
+                tick_size=25,
+            )
+
+        self.assertEqual(
+            zones["demand"],
+            [
+                {"low": 180.0, "high": 200.0, "timeframe": "Month"},
+                {"low": 161.0, "high": 180.0, "timeframe": "Week"},
+            ],
+        )
+        self.assertEqual(zones["supply"], [{"low": 131.0, "high": 150.0}])
+
+    def test_current_price_axis_fallback_uses_scale_to_reject_bad_ocr(self):
+        image = Image.new("RGB", (400, 200), "white")
+        ImageDraw.Draw(image).rectangle((370, 90, 399, 110), fill=(242, 54, 69))
+
+        with patch.object(
+            zone_scanner,
+            "ocr_image",
+            side_effect=["price unavailable", "165.25", "175.25"],
+        ):
+            price = zone_scanner.read_current_price(
+                image,
+                "tesseract",
+                axis_min=100,
+                axis_max=200,
+                slope=-0.5,
+                intercept=225,
+            )
+
+        self.assertEqual(price, 175.25)
+
+    def test_scan_image_saves_timeframes_for_containing_demand_zones(self):
+        with tempfile.TemporaryDirectory() as directory:
+            image_path = Path(directory) / "RELIANCE.png"
+            Image.new("RGB", (20, 20), "white").save(image_path)
+            zones = {
+                "demand": [
+                    {"low": 160.0, "high": 180.0, "timeframe": "Week"},
+                    {"low": 165.0, "high": 175.0, "timeframe": "Month"},
+                ],
+                "supply": [],
+            }
+            with (
+                patch.object(zone_scanner, "read_axis_ticks", return_value=[(200, 100)]),
+                patch.object(
+                    zone_scanner,
+                    "fit_price_axis",
+                    return_value=(-1, 300, 100, 200),
+                ),
+                patch.object(zone_scanner, "read_current_price", return_value=170),
+                patch.object(zone_scanner, "read_axis_price_labels", return_value=[]),
+                patch.object(zone_scanner, "find_zone_bands", return_value=zones),
+            ):
+                result = zone_scanner.scan_image(image_path, "tesseract", 10)
+
+        self.assertEqual(result["demand_status"], "IN DEMAND")
+        self.assertEqual(result["inside_demand_timeframes"], ["Week", "Month"])
+
     def test_screenshot_bands_are_classified_as_demand_and_supply(self):
         image = Image.new("RGB", (400, 300), "white")
         draw = ImageDraw.Draw(image)
@@ -112,6 +199,52 @@ class DhanChartScanTests(unittest.TestCase):
             latest["results"][0]["dhan_chart_url"],
             "https://charts.dhan.co/?ispopup=true&symbol=NSEE4204:MOTHERSON",
         )
+
+    def test_latest_mongo_report_is_used_and_enriched_with_dhan_chart_link(self):
+        timezone = ZoneInfo("Asia/Kolkata")
+        today = datetime.now(timezone).date().isoformat()
+        snapshot = {
+            "status": "complete",
+            "scan_date": today,
+            "results": [{"symbol": "MOTHERSON", "price": 420.0}],
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            security_ids_path = Path(directory) / "security_ids.json"
+            security_ids_path.write_text(
+                json.dumps({"MOTHERSON": "4204"}),
+                encoding="utf-8",
+            )
+            with (
+                patch.object(dhan_chart_scan, "get_latest_dhan_chart_scan", return_value=snapshot),
+                patch.object(dhan_chart_scan, "SECURITY_IDS_PATH", security_ids_path),
+            ):
+                latest = dhan_chart_scan.get_latest_chart_scan_from_mongo(
+                    datetime.now(timezone)
+                )
+
+        self.assertEqual(latest["status"], "complete")
+        self.assertEqual(latest["results"][0]["symbol"], "MOTHERSON")
+        self.assertEqual(
+            latest["results"][0]["dhan_chart_url"],
+            "https://charts.dhan.co/?ispopup=true&symbol=NSEE4204:MOTHERSON",
+        )
+
+    def test_latest_mongo_report_ignores_stale_sessions(self):
+        timezone = ZoneInfo("Asia/Kolkata")
+        now = datetime(2026, 12, 14, 9, 0, tzinfo=timezone)
+        with patch.object(
+            dhan_chart_scan,
+            "get_latest_dhan_chart_scan",
+            return_value={
+                "status": "complete",
+                "scan_date": "2026-12-11",
+                "results": [{"symbol": "OLD"}],
+            },
+        ):
+            latest = dhan_chart_scan.get_latest_chart_scan_from_mongo(now)
+
+        self.assertEqual(latest["status"], "idle")
+        self.assertEqual(latest["results"], [])
 
     def test_previous_session_data_is_cleared_on_a_new_weekday(self):
         timezone = ZoneInfo("Asia/Kolkata")
@@ -260,12 +393,14 @@ class DhanChartScanTests(unittest.TestCase):
 
         with tempfile.TemporaryDirectory() as directory:
             stocks_path = Path(directory) / "stocks.txt"
-            stocks_path.write_text("SYM0\nSYM1\nSYM2\n", encoding="utf-8")
+            stocks_path.write_text("NOT_IN_CONFIG\n", encoding="utf-8")
             with (
                 patch.object(dhan_chart_scan, "STOCKS_FILE", stocks_path),
                 patch.object(dhan_chart_scan, "_run_command", side_effect=fake_run_command),
             ):
-                successful_results, image_errors = dhan_chart_scan._capture_and_scan()
+                successful_results, image_errors = dhan_chart_scan._capture_and_scan(
+                    ["SYM0", "SYM1", "SYM2"]
+                )
 
         self.assertEqual(len(successful_results), 2)
         self.assertEqual(successful_results[0]["name"], "SYM0")

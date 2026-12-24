@@ -66,6 +66,10 @@ export function getLatestDhanChartZones(signal) {
   return request(API_ROUTES.DHAN_CHART_ZONES_LATEST, signal, {}, true);
 }
 
+export function getPublicLatestDhanChartZones(signal) {
+  return request(API_ROUTES.DHAN_CHART_ZONES_PUBLIC_LATEST, signal);
+}
+
 export function getLocalDhanChartZones(signal) {
   return request(API_ROUTES.DHAN_CHART_ZONES_LOCAL, signal);
 }

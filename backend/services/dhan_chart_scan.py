@@ -12,6 +12,7 @@ from typing import Any
 from zoneinfo import ZoneInfo
 
 from backend.data.universe import STOCKS
+from backend.services.dhan_chart_scan_store import get_latest_dhan_chart_scan
 
 logger = logging.getLogger(__name__)
 NSE_TIMEZONE = ZoneInfo("Asia/Kolkata")
@@ -87,6 +88,16 @@ def get_latest_chart_scan(now: datetime | None = None) -> dict[str, Any]:
             "error": INTERRUPTED_SCAN_ERROR,
         }
         save_chart_scan_outputs(snapshot)
+    return _add_dhan_chart_links(snapshot)
+
+
+def get_latest_chart_scan_from_mongo(now: datetime | None = None) -> dict[str, Any]:
+    snapshot = get_latest_dhan_chart_scan()
+    if snapshot is None or not _is_current_market_session(
+        snapshot.get("scan_date"),
+        now or datetime.now(NSE_TIMEZONE),
+    ):
+        return _empty_scan()
     return _add_dhan_chart_links(snapshot)
 
 
@@ -191,16 +202,10 @@ def _capture_and_scan(
     requested_symbols: list[str] | None = None,
 ) -> tuple[list[dict[str, Any]], list[dict[str, str]]]:
     names = {symbol.upper(): name for symbol, name in STOCKS}
-    listed_symbols = load_chart_scan_symbols()
     if requested_symbols is None:
-        symbols = listed_symbols
+        symbols = load_chart_scan_symbols()
     else:
         symbols = list(dict.fromkeys(symbol.upper() for symbol in requested_symbols))
-        unlisted = sorted(set(symbols) - set(listed_symbols))
-        if unlisted:
-            raise ValueError(
-                f"Retry symbols are not present in stocks.txt: {', '.join(unlisted)}"
-            )
         if not symbols:
             raise ValueError("No stocks were selected for the chart scan.")
     if not SCREENSHOT_SCRIPT.is_file() or not ZONE_SCANNER_SCRIPT.is_file():
@@ -218,7 +223,6 @@ def _capture_and_scan(
             [sys.executable, str(SCREENSHOT_SCRIPT)],
             env,
             "Dhan screenshot capture",
-            stream_output=True,
         )
         scan = _run_command(
             [
@@ -352,9 +356,11 @@ def run_scheduled_chart_scan(
     return snapshot
 
 
-def run_login_setup() -> None:
+def run_login_setup(symbols: list[str] | None = None) -> None:
     env = os.environ.copy()
-    env["SWINGTRADER_SYMBOLS"] = ",".join(load_chart_scan_symbols())
+    env["SWINGTRADER_SYMBOLS"] = ",".join(
+        symbols if symbols is not None else load_chart_scan_symbols()
+    )
     env["SWINGTRADER_BROWSER_PROFILE"] = str(PROFILE_DIRECTORY)
     try:
         result = subprocess.run(

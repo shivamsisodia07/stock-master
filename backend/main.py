@@ -26,7 +26,10 @@ from backend.services.market_data import (
 )
 from backend.services.tradesetup import SETUPS, analyze_symbol, scan_nifty100
 from backend.services.trade_scan_store import get_latest_trade_scan
-from backend.services.dhan_chart_scan import get_latest_chart_scan
+from backend.services.dhan_chart_scan import (
+    get_latest_chart_scan,
+    get_latest_chart_scan_from_mongo,
+)
 from backend.services.firebase_auth import require_firebase_user
 from backend.services.mongo_user_data import (
     MongoDBNotConfigured,
@@ -306,12 +309,27 @@ async def latest_income_trade_scan() -> dict:
         raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
 
 
-@app.get("/api/chart-zones/latest")
-async def latest_dhan_chart_scan(
-    user_id: str = Depends(require_firebase_user),
-) -> dict:
+@app.get(
+    "/api/chart-zones/latest",
+    dependencies=[Depends(require_firebase_user)],
+)
+async def latest_dhan_chart_scan() -> dict:
+    return await _latest_dhan_chart_scan_response()
+
+
+@app.get("/api/chart-zones/public-latest")
+async def public_latest_dhan_chart_scan() -> dict:
+    return await _latest_dhan_chart_scan_response()
+
+
+async def _latest_dhan_chart_scan_response() -> dict:
     try:
-        return await asyncio.to_thread(get_latest_chart_scan)
+        return await asyncio.to_thread(get_latest_chart_scan_from_mongo)
+    except MongoDBNotConfigured as error:
+        raise HTTPException(status_code=503, detail=str(error)) from error
+    except PyMongoError as error:
+        logger.exception("Unable to read the latest Dhan chart-zone scan from MongoDB.")
+        raise HTTPException(status_code=503, detail="MongoDB is unavailable.") from error
     except (OSError, ValueError) as error:
         logger.exception("Unable to read the latest Dhan chart-zone scan.")
         raise HTTPException(status_code=503, detail="Saved chart-zone results are unavailable.") from error

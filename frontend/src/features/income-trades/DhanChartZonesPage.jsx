@@ -1,7 +1,10 @@
 import React, { useEffect, useMemo, useState } from "react";
 import LoadingIndicator from "../../components/LoadingIndicator.jsx";
 import WorkspaceLayout, { Breadcrumb } from "../../components/WorkspaceLayout.jsx";
-import { getLatestDhanChartZones, getLocalDhanChartZones } from "../../lib/api.js";
+import {
+  getLatestDhanChartZones,
+  getPublicLatestDhanChartZones,
+} from "../../lib/api.js";
 import { useCloudSync } from "../../lib/firebaseSync.jsx";
 import useAlerts from "../alerts/useAlerts.js";
 import useWatchlist from "../watchlist/useWatchlist.js";
@@ -32,14 +35,14 @@ const SORT_OPTIONS = [
 function formatPrice(value) {
   const price = Number(value);
   return Number.isFinite(price)
-    ? `₹${price.toLocaleString("en-IN", { maximumFractionDigits: 2 })}`
+    ? `₹${price.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
     : "—";
 }
 
 function formatZones(zones) {
   if (!Array.isArray(zones) || !zones.length) return "—";
   return zones
-    .map((zone) => `${formatPrice(zone.low)} – ${formatPrice(zone.high)}`)
+    .map((zone) => `${zone.timeframe ? `${zone.timeframe}: ` : ""}${formatPrice(zone.low)} – ${formatPrice(zone.high)}`)
     .join(", ");
 }
 
@@ -60,7 +63,9 @@ export default function DhanChartZonesPage({ navigate }) {
   const watchlist = useWatchlist();
   const alerts = useAlerts([], false);
   const { configured } = useCloudSync();
-  const getChartZones = configured ? getLatestDhanChartZones : getLocalDhanChartZones;
+  const getChartZones = configured
+    ? getLatestDhanChartZones
+    : getPublicLatestDhanChartZones;
   const [snapshot, setSnapshot] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -162,9 +167,9 @@ export default function DhanChartZonesPage({ navigate }) {
       <div className="mtf-page">
         <header className="mtf-hero">
           <div>
-            <div className="eyebrow"><span className="eyebrow-line" />LOCAL JSON · NSE</div>
+            <div className="eyebrow"><span className="eyebrow-line" />MONGODB · NSE</div>
             <h1>Listed Stocks <span>Demand &amp; Supply</span></h1>
-            <p>This page reads the latest local JSON scan. Start the Dhan chart service from a terminal to refresh it.</p>
+            <p>This page reads the latest MongoDB scan. Start the Dhan chart service from a terminal to refresh it.</p>
           </div>
         </header>
 
@@ -241,7 +246,7 @@ export default function DhanChartZonesPage({ navigate }) {
 
           {loading && (
             <div className="mtf-loading">
-              <LoadingIndicator label="Connecting to the chart scanner…" />
+              <LoadingIndicator label="Loading the latest MongoDB scan…" />
             </div>
           )}
           {!loading && visibleRows.length > 0 && (
@@ -280,6 +285,22 @@ export default function DhanChartZonesPage({ navigate }) {
                         </span>
                       </div>
                       <p>{formatZones(row.demand_zones)}</p>
+                      {row.demand_status === "IN DEMAND" && (
+                        <p className="dhan-card-zone-timeframes">
+                          {row.inside_demand_timeframes?.length
+                            ? `Current price is inside ${row.inside_demand_timeframes.join(", ")} demand zone${row.inside_demand_timeframes.length === 1 ? "" : "s"}.`
+                            : "Current price is inside a demand zone."}
+                        </p>
+                      )}
+                    </section>
+                    <section className="dhan-card-zone supply">
+                      <div className="dhan-card-zone-heading">
+                        <strong>Supply zones</strong>
+                        <span className={`mtf-status ${["IN SUPPLY", "NEAR SUPPLY"].includes(row.supply_status) ? "signal" : "watch"}`}>
+                          {row.supply_status || "—"}
+                        </span>
+                      </div>
+                      <p>{formatZones(row.supply_zones)}</p>
                     </section>
                   </div>
 
@@ -299,9 +320,9 @@ export default function DhanChartZonesPage({ navigate }) {
                 "Waiting for the terminal scan to finish."
               ) : snapshot ? (
                 <div>
-                  <p>No saved results are available. Start the service from the project root:</p>
+                  <p>No MongoDB scan is available. Start the service from the project root:</p>
                   <pre style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{CHART_SCAN_COMMAND}</pre>
-                  <p>Complete Dhan sign-in if prompted. The service then scans and refreshes the local JSON; this page only reads saved results.</p>
+                  <p>Complete Dhan sign-in if prompted. The service saves each completed scan to MongoDB; this page reads that saved report.</p>
                 </div>
               ) : (
                 "Saved results could not be loaded. Check the backend connection and try again."

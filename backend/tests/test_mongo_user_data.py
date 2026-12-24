@@ -1,7 +1,9 @@
 import copy
+import os
 import unittest
 from unittest.mock import patch
 
+from backend.services import mongo_user_data
 from backend.services.mongo_user_data import get_user_workspace, save_user_workspace
 
 
@@ -43,6 +45,26 @@ class MongoUserDataTests(unittest.TestCase):
         )
         self.collection_patcher.start()
         self.addCleanup(self.collection_patcher.stop)
+
+    def test_database_client_uses_a_longer_server_selection_timeout(self):
+        with (
+            patch.dict(
+                os.environ,
+                {
+                    "MONGODB_URI": "mongodb://example.test:27017",
+                    "MONGODB_DATABASE": "test_database",
+                },
+            ),
+            patch.object(mongo_user_data, "_client", None),
+            patch.object(mongo_user_data, "MongoClient") as mongo_client,
+        ):
+            database = mongo_user_data._mongo_database()
+
+        mongo_client.assert_called_once_with(
+            "mongodb://example.test:27017",
+            serverSelectionTimeoutMS=30_000,
+        )
+        self.assertIs(database, mongo_client.return_value["test_database"])
 
     def test_workspace_is_saved_and_scoped_to_each_user(self):
         user_data = {
